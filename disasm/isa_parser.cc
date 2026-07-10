@@ -266,6 +266,8 @@ static const extension_info_t extension_infos[] = {
   {"zicfilp", 32 | 64, {EXT_ZICFILP}},
   {"zicfiss", 32 | 64, {EXT_ZICFISS}, {"zaamo", "zimop"}},
   {"smmpm", 64, {EXT_SMMPM}},
+  {"smmpt", 32 | 64, {EXT_SMMPT}},
+  {"smmpt43", 32 | 64, {EXT_SMMPT}},
   {"smnpm", 64, {EXT_SMNPM}},
   {"ssnpm", 64, {EXT_SSNPM}, {"s"}},
   {"sspm", 64, {}, {"s"}},
