@@ -287,3 +287,9 @@ sslai a0, a2, 31
 psati.dh a0, a2, 16
 psati.dw a0, a2, 32
 EXPECTED
+
+# return to the original directory
+cd $HERE
+
+# commented out because it requires riscv64-unknown-elf
+# $CI/semihosting/run.sh $INSTALL/bin/spike
