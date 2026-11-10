@@ -486,12 +486,17 @@ void state_t::csr_init(processor_t* const proc, reg_t max_isa)
     if (proc->extension_enabled(EXT_SSCCFG) || proc->extension_enabled(EXT_SMCDELEG)) {
       // case CSR_SIREG
       if (proc->extension_enabled_const(EXT_ZICNTR)) {
-        sireg->add_ireg_proxy(SISELECT_SMCDELEG_START, csrmap[CSR_CYCLE]);
-        sireg->add_ireg_proxy(SISELECT_SMCDELEG_INSTRET, csrmap[CSR_INSTRET]);
+        // alias mcycle and minstret rather than cycle and instret, which on
+        // RV32 cover all 64 bits, so that writes change only the low half
+        auto cycle_proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_CYCLE, csrmap[CSR_MCYCLE]);
+        sireg->add_ireg_proxy(SISELECT_SMCDELEG_START, cycle_proxy);
+
+        auto instret_proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_INSTRET, csrmap[CSR_MINSTRET]);
+        sireg->add_ireg_proxy(SISELECT_SMCDELEG_INSTRET, instret_proxy);
       }
       if (proc->extension_enabled_const(EXT_ZIHPM)) {
         for (size_t j = 0; j < (SISELECT_SMCDELEG_END - SISELECT_SMCDELEG_HPMCOUNTER_3 + 1); j++)
-          sireg->add_ireg_proxy(SISELECT_SMCDELEG_HPMCOUNTER_3 + j, csrmap[CSR_HPMCOUNTER3 + j]);
+          sireg->add_ireg_proxy(SISELECT_SMCDELEG_HPMCOUNTER_3 + j, std::make_shared<delegated_counter_csr_t>(proc, CSR_HPMCOUNTER3 + j, csrmap[CSR_MHPMCOUNTER3 + j]));
       }
     }
 
@@ -507,12 +512,12 @@ void state_t::csr_init(processor_t* const proc, reg_t max_isa)
           case CSR_SIREG4:
           if (xlen == 32) {
             if (proc->extension_enabled_const(EXT_ZICNTR)) {
-              sireg->add_ireg_proxy(SISELECT_SMCDELEG_START, csrmap[CSR_CYCLEH]);
-              sireg->add_ireg_proxy(SISELECT_SMCDELEG_INSTRET, csrmap[CSR_INSTRETH]);
+              sireg->add_ireg_proxy(SISELECT_SMCDELEG_START, std::make_shared<delegated_counter_csr_t>(proc, CSR_CYCLEH, csrmap[CSR_MCYCLEH]));
+              sireg->add_ireg_proxy(SISELECT_SMCDELEG_INSTRET, std::make_shared<delegated_counter_csr_t>(proc, CSR_INSTRETH, csrmap[CSR_MINSTRETH]));
             }
             if (proc->extension_enabled_const(EXT_ZIHPM)) {
               for (size_t j = 0; j < (SISELECT_SMCDELEG_END - SISELECT_SMCDELEG_HPMCOUNTER_3 + 1); j++)
-                sireg->add_ireg_proxy(SISELECT_SMCDELEG_HPMCOUNTER_3 + j, csrmap[CSR_HPMCOUNTER3H + j]);
+                sireg->add_ireg_proxy(SISELECT_SMCDELEG_HPMCOUNTER_3 + j, std::make_shared<delegated_counter_csr_t>(proc, CSR_HPMCOUNTER3H + j, csrmap[CSR_MHPMCOUNTER3H + j]));
             }
           }
           break;
@@ -520,15 +525,15 @@ void state_t::csr_init(processor_t* const proc, reg_t max_isa)
             if (proc->extension_enabled_const(EXT_ZICNTR)) {
               // describe address as that of CYCLE rather than MCYCLECFG,
               // so that perm checks and mcounteren checks do the right thing
-              auto cyclecfg_proxy = std::make_shared<counter_proxy_csr_t>(proc, CSR_CYCLE, csrmap[CSR_MCYCLECFG]);
+              auto cyclecfg_proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_CYCLE, csrmap[CSR_MCYCLECFG]);
               sireg->add_ireg_proxy(SISELECT_SMCDELEG_START, cyclecfg_proxy);
 
-              auto instretcfg_proxy = std::make_shared<counter_proxy_csr_t>(proc, CSR_INSTRET, csrmap[CSR_MINSTRETCFG]);
+              auto instretcfg_proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_INSTRET, csrmap[CSR_MINSTRETCFG]);
               sireg->add_ireg_proxy(SISELECT_SMCDELEG_INSTRETCFG, instretcfg_proxy);
             }
             if (proc->extension_enabled_const(EXT_ZIHPM)) {
               for (size_t j = 0; j < (SISELECT_SMCDELEG_END - SISELECT_SMCDELEG_HPMEVENT_3 + 1); j++) {
-                auto proxy = std::make_shared<counter_proxy_csr_t>(proc, CSR_HPMCOUNTER3 + j, csrmap[CSR_MHPMEVENT3 + j]);
+                auto proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_HPMCOUNTER3 + j, csrmap[CSR_MHPMEVENT3 + j]);
                 sireg->add_ireg_proxy(SISELECT_SMCDELEG_HPMEVENT_3 + j, proxy);
               }
             }
@@ -537,16 +542,16 @@ void state_t::csr_init(processor_t* const proc, reg_t max_isa)
             if (xlen == 32) {
               // cyclecfgh/instretcfgh
               if (proc->extension_enabled_const(EXT_ZICNTR) && proc->extension_enabled_const(EXT_SMCNTRPMF)) {
-                auto cyclecfgh_proxy = std::make_shared<counter_proxy_csr_t>(proc, CSR_CYCLEH, csrmap[CSR_MCYCLECFGH]);
+                auto cyclecfgh_proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_CYCLEH, csrmap[CSR_MCYCLECFGH]);
                 sireg->add_ireg_proxy(SISELECT_SMCDELEG_START, cyclecfgh_proxy);
 
-                auto instretcfgh_proxy = std::make_shared<counter_proxy_csr_t>(proc, CSR_INSTRETH, csrmap[CSR_MINSTRETCFGH]);
+                auto instretcfgh_proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_INSTRETH, csrmap[CSR_MINSTRETCFGH]);
                 sireg->add_ireg_proxy(SISELECT_SMCDELEG_INSTRET, instretcfgh_proxy);
               }
               // hpmevent3h-hpmevent31h
               if (proc->extension_enabled_const(EXT_ZIHPM) && proc->extension_enabled_const(EXT_SSCOFPMF)) {
                 for (size_t j = 0; j < (SISELECT_SMCDELEG_END - SISELECT_SMCDELEG_HPMEVENT_3); j++) {
-                  auto proxy = std::make_shared<counter_proxy_csr_t>(proc, CSR_HPMCOUNTER3H + j, csrmap[CSR_MHPMEVENT3H + j]);
+                  auto proxy = std::make_shared<delegated_counter_csr_t>(proc, CSR_HPMCOUNTER3H + j, csrmap[CSR_MHPMEVENT3H + j]);
                   sireg->add_ireg_proxy(SISELECT_SMCDELEG_HPMEVENT_3 + j, proxy);
                 }
               }

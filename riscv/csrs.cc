@@ -1454,7 +1454,10 @@ bool counter_proxy_csr_t::myenable(csr_t_p counteren) const noexcept {
 
 void counter_proxy_csr_t::verify_permissions(insn_t insn, bool write) const {
   proxy_csr_t::verify_permissions(insn, write);
+  verify_counteren(insn);
+}
 
+void counter_proxy_csr_t::verify_counteren(insn_t insn) const {
   const bool mctr_ok = (state->prv < PRV_M) ? myenable(state->mcounteren) : true;
   const bool hctr_ok = state->v ? myenable(state->hcounteren) : true;
   const bool sctr_ok = (proc->extension_enabled('S') && state->prv < PRV_S) ? myenable(state->scounteren) : true;
@@ -1469,6 +1472,14 @@ void counter_proxy_csr_t::verify_permissions(insn_t insn, bool write) const {
     else
       throw trap_illegal_instruction(insn.bits());
   }
+}
+
+delegated_counter_csr_t::delegated_counter_csr_t(processor_t* const proc, const reg_t addr, csr_t_p delegate):
+  counter_proxy_csr_t(proc, addr, delegate) {
+}
+
+void delegated_counter_csr_t::verify_permissions(insn_t insn, bool UNUSED write) const {
+  verify_counteren(insn);
 }
 
 mevent_csr_t::mevent_csr_t(processor_t* const proc, const reg_t addr):
@@ -2057,7 +2068,7 @@ void sscsrind_reg_csr_t::verify_permissions(insn_t insn, bool write) const {
   if (insn.csr() == address)
     csr_t::verify_permissions(insn, write);
 
-  if (proc->extension_enabled(EXT_SMCDELEG)) {
+  if (proc->extension_enabled(EXT_SMCDELEG) || proc->extension_enabled(EXT_SSCCFG)) {
     auto iselect_val = iselect->read();
     if (iselect_val >= SISELECT_SMCDELEG_START && iselect_val <= SISELECT_SMCDELEG_END) {
       if (address >= CSR_VSIREG && address <= CSR_VSIREG6) {
