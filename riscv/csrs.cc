@@ -2324,7 +2324,10 @@ void scntinhibit_csr_t::verify_permissions(insn_t insn, bool write) const {
 }
 
 bool scntinhibit_csr_t::unlogged_write(const reg_t val) noexcept {
-  state->mcountinhibit->write(state->mcounteren->read() & val);
+  const reg_t mask = state->mcounteren->read();
+  const reg_t non_delegated = state->mcountinhibit->read() & ~mask;
+  const reg_t delegated = val & mask;
+  state->mcountinhibit->write(non_delegated | delegated);
   return true;
 }
 
