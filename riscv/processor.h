@@ -313,11 +313,14 @@ public:
   bool supports_impl(uint8_t impl) const {
     return impl_table[impl];
   }
+  unsigned ilen() const {
+    return ibytes * 8;
+  }
   unsigned ialign() const {
     return extension_enabled(EXT_ZCA) ? 16 : 32;
   }
   unsigned insn_length(insn_bits_t b) const {
-    return INSN_LENGTH(b, ialign() == 16);
+    return std::min(ibytes, INSN_LENGTH(b, ialign() == 16));
   }
   reg_t pc_alignment_mask() const {
     return ~(reg_t)(ialign() == 16 ? 0 : 2);
@@ -386,6 +389,7 @@ private:
   state_t state;
   uint32_t id;
   unsigned xlen;
+  unsigned ibytes;
   unsigned max_vaddr_bits;
   bool histogram_enabled;
   bool log_commits_enabled;

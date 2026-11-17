@@ -713,10 +713,14 @@ void processor_t::build_opcode_map()
   bool zca = extension_enabled(EXT_ZCA);
   const size_t N = std::size(opcode_map);
 
+  ibytes = 4;
+
   auto build_one = [&](const insn_desc_t& desc) {
     auto func = desc.func(xlen, rve, log_commits_enabled);
     if (!zca && INSN_LENGTH(desc.match, true) % 4)
       func = &::illegal_instruction;
+    else
+      ibytes = std::max(ibytes, INSN_LENGTH(desc.match, zca));
 
     auto stride = std::min(N, size_t(1) << ctz(~desc.mask));
     for (size_t i = desc.match & (stride - 1); i < N; i += stride) {
