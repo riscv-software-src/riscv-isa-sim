@@ -718,7 +718,7 @@ void processor_t::build_opcode_map()
 
   auto build_one = [&](const insn_desc_t& desc) {
     auto func = desc.func(xlen, rve, log_commits_enabled);
-    if (!zca && insn_length(desc.match) % 4)
+    if (!zca && INSN_LENGTH(desc.match, true) % 4)
       func = &::illegal_instruction;
 
     auto stride = std::min(N, size_t(1) << ctz(~desc.mask));
