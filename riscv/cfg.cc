@@ -46,6 +46,7 @@ cfg_t::cfg_t()
   explicit_hartids = false;
   real_time_clint  = false;
   wfi_as_nop       = false;
+  semihosting      = false;
   trigger_count    = 4;
   trigger_hit_bits = true;
   mcontrol6_napot_maskmax = 0;
