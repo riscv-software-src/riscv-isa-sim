@@ -5,6 +5,7 @@
 #include "libfdt.h"
 #include "platform.h"
 #include <cassert>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <csignal>
@@ -200,10 +201,23 @@ std::string dts_to_dtb(const std::string& dtc_input)
   return dtc_compile(dtc_input, true);
 }
 
+// Read a property of at least min_len bytes: exit with an error if it is present but shorter
+static const fdt32_t *fdt_getprop_min(const void *fdt, int node, const char *name, int min_len)
+{
+  int len;
+  const fdt32_t *prop = (const fdt32_t *)fdt_getprop(fdt, node, name, &len);
+  if (prop && len < min_len) {
+    std::cerr << "DTB node '" << fdt_get_name(fdt, node, NULL) << "' has a property '" << name
+              << "' of " << len << " bytes; at least " << min_len << " are needed\n";
+    exit(1);
+  }
+  return prop;
+}
+
 int fdt_get_node_addr_size(const void *fdt, int node, reg_t *addr,
                            unsigned long *size, const char *field)
 {
-  int parent, len, i;
+  int parent, i;
   int cell_addr, cell_size;
   const fdt32_t *prop_addr, *prop_size;
   uint64_t temp = 0;
@@ -223,7 +237,7 @@ int fdt_get_node_addr_size(const void *fdt, int node, reg_t *addr,
   if (!field)
     return -ENODEV;
 
-  prop_addr = (fdt32_t *)fdt_getprop(fdt, node, field, &len);
+  prop_addr = fdt_getprop_min(fdt, node, field, sizeof(fdt32_t) * (cell_addr + (size ? cell_size : 0)));
   if (!prop_addr)
     return -ENODEV;
   prop_size = prop_addr + cell_addr;
@@ -253,9 +267,7 @@ static int check_cpu_node(const void *fdt, int cpu_offset)
     return -EINVAL;
 
   prop = fdt_getprop(fdt, cpu_offset, "device_type", &len);
-  if (!prop || !len)
-    return -EINVAL;
-  if (strncmp ((char *)prop, "cpu", strlen ("cpu")))
+  if (!prop || len < (int)strlen("cpu") || memcmp(prop, "cpu", strlen("cpu")))
     return -EINVAL;
 
   return 0;
@@ -295,7 +307,7 @@ int fdt_parse_clint(const void *fdt, reg_t *clint_addr,
 int fdt_parse_plic(const void *fdt, reg_t *plic_addr, uint32_t *ndev,
                    const char *compatible)
 {
-  int nodeoffset, len, rc;
+  int nodeoffset, rc;
   const fdt32_t *ndev_p;
 
   nodeoffset = fdt_node_offset_by_compatible(fdt, -1, compatible);
@@ -306,7 +318,7 @@ int fdt_parse_plic(const void *fdt, reg_t *plic_addr, uint32_t *ndev,
   if (rc < 0 || !plic_addr)
     return -ENODEV;
 
-  ndev_p = (fdt32_t *)fdt_getprop(fdt, nodeoffset, "riscv,ndev", &len);
+  ndev_p = fdt_getprop_min(fdt, nodeoffset, "riscv,ndev", sizeof(fdt32_t));
   if (!ndev || !ndev_p)
     return -ENODEV;
   *ndev = fdt32_to_cpu(*ndev_p);
@@ -319,7 +331,7 @@ int fdt_parse_ns16550(const void *fdt, reg_t *ns16550_addr,
                       uint32_t* reg_int_id,
                       const char *compatible)
 {
-  int nodeoffset, len, rc;
+  int nodeoffset, rc;
   const fdt32_t *reg_p;
 
   nodeoffset = fdt_node_offset_by_compatible(fdt, -1, compatible);
@@ -330,7 +342,7 @@ int fdt_parse_ns16550(const void *fdt, reg_t *ns16550_addr,
   if (rc < 0 || !ns16550_addr)
     return -ENODEV;
 
-  reg_p = (fdt32_t *)fdt_getprop(fdt, nodeoffset, "reg-shift", &len);
+  reg_p = fdt_getprop_min(fdt, nodeoffset, "reg-shift", sizeof(fdt32_t));
   if (reg_shift) {
     if (reg_p) {
       *reg_shift = fdt32_to_cpu(*reg_p);
@@ -339,7 +351,7 @@ int fdt_parse_ns16550(const void *fdt, reg_t *ns16550_addr,
     }
   }
 
-  reg_p = (fdt32_t *)fdt_getprop(fdt, nodeoffset, "reg-io-width", &len);
+  reg_p = fdt_getprop_min(fdt, nodeoffset, "reg-io-width", sizeof(fdt32_t));
   if (reg_io_width) {
     if (reg_p) {
       *reg_io_width = fdt32_to_cpu(*reg_p);
@@ -348,7 +360,7 @@ int fdt_parse_ns16550(const void *fdt, reg_t *ns16550_addr,
     }
   }
 
-  reg_p = (fdt32_t *)fdt_getprop(fdt, nodeoffset, "interrupts", &len);
+  reg_p = fdt_getprop_min(fdt, nodeoffset, "interrupts", sizeof(fdt32_t));
   if (reg_int_id) {
     if (reg_p) {
       *reg_int_id = fdt32_to_cpu(*reg_p);
@@ -451,7 +463,7 @@ int fdt_parse_hartid(const void *fdt, int cpu_offset, uint32_t *hartid)
 
 int fdt_parse_imsics(const void *fdt, reg_t *imsic_m_addr, reg_t *imsic_s_addr, const char *compatible)
 {
-  int nodeoffset = -1, len, rc;
+  int nodeoffset = -1, rc;
   const fdt32_t *p;
   int val;
 
@@ -465,7 +477,7 @@ int fdt_parse_imsics(const void *fdt, reg_t *imsic_m_addr, reg_t *imsic_s_addr, 
     if (rc < 0)
       return -ENODEV;
 
-    p = (fdt32_t *)fdt_getprop(fdt, nodeoffset, "interrupts-extended", &len);
+    p = fdt_getprop_min(fdt, nodeoffset, "interrupts-extended", 2 * sizeof(fdt32_t));
     if (!p)
       return -ENODEV;
 
