@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <vector>
 #include <map>
+#include <algorithm>
 #include <cerrno>
 
 static void validate_offset(size_t size, uint64_t offset, uint64_t len, const char* what)
@@ -57,6 +58,7 @@ std::map<std::string, uint64_t> load_elf(const char* fn, memif_t* memif, reg_t* 
   }
 
   std::vector<uint8_t> zeros;
+  const size_t zero_chunk = 1 << 20;
   std::map<std::string, uint64_t> symbols;
 
 #define LOAD_ELF(ehdr_t, phdr_t, shdr_t, sym_t, bswap)                         \
@@ -80,11 +82,16 @@ std::map<std::string, uint64_t> load_elf(const char* fn, memif_t* memif, reg_t* 
                        (uint8_t*)buf + bswap(ph[i].p_offset));                 \
         }                                                                      \
         if (size_t pad = bswap(ph[i].p_memsz) - bswap(ph[i].p_filesz)) {       \
-          zeros.resize(pad);                                                   \
-          memif->write(load_addr + bswap(ph[i].p_filesz), pad, zeros.data());  \
+          zeros.resize(std::min(pad, zero_chunk));                             \
+          reg_t pad_addr = load_addr + bswap(ph[i].p_filesz);                  \
+          for (size_t done = 0; done < pad; done += zeros.size())              \
+            memif->write(pad_addr + done, std::min(pad - done, zeros.size()),  \
+                         zeros.data());                                        \
         }                                                                      \
       }                                                                        \
     }                                                                          \
+    if (bswap(eh->e_shnum) == 0)                                               \
+      break;                                                                   \
     validate_offset(size, bswap(eh->e_shoff),                                  \
                     bswap(eh->e_shnum) * sizeof(shdr_t),                       \
                     "section header table");                                   \
