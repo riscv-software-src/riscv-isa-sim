@@ -1388,7 +1388,10 @@ bool debug_module_t::dmi_write(unsigned address, uint32_t value)
         if (config.support_haltgroups &&
             get_field(value, DM_DMCS2_HGWRITE) &&
             get_field(value, DM_DMCS2_GROUPTYPE) == 0) {
-          selected_hart_state().haltgroup = get_field(value, DM_DMCS2_GROUP);
+          for (const auto& [hart_id, hart] : sim->get_harts()) {
+            if (hart_selected(hart_id))
+              hart_state[hart_id].haltgroup = get_field(value, DM_DMCS2_GROUP);
+          }
         }
         return true;
       case DM_CUSTOM:
