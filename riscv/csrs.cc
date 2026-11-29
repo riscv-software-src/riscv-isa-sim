@@ -2001,11 +2001,11 @@ bool scountovf_csr_t::unlogged_write(const reg_t UNUSED val) noexcept {
 
 // implement class jvt_csr_t
 jvt_csr_t::jvt_csr_t(processor_t* const proc, const reg_t addr, const reg_t init):
-  basic_csr_t(proc, addr, init) {
+  masked_csr_t(proc, addr, JVT_BASE, init) {
 }
 
 void jvt_csr_t::verify_permissions(insn_t insn, bool write) const {
-  basic_csr_t::verify_permissions(insn, write);
+  masked_csr_t::verify_permissions(insn, write);
 
   if (!proc->extension_enabled(EXT_ZCMT))
     throw trap_illegal_instruction(insn.bits());
