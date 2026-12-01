@@ -39,6 +39,7 @@ extern device_factory_t* plic_factory;
 extern device_factory_t* aplic_m_factory;
 extern device_factory_t* aplic_s_factory;
 extern device_factory_t* ns16550_factory;
+extern device_factory_t* iopmp_factory;
 extern device_factory_t* imsic_mmio_factory;
 
 sim_t::sim_t(const cfg_t *cfg, bool halted,
@@ -137,7 +138,8 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
     {imsic_mmio_factory, {}},
     {aplic_m_factory, {}},
     {aplic_s_factory, {}},
-    {ns16550_factory, {}}};
+    {ns16550_factory, {}},
+    {iopmp_factory, {}}};
 
   // Load dtb_file if provided, otherwise self-generate a dts/dtb
   if (dtb_file) {
@@ -334,6 +336,11 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
         assert(!aplic_s);
         aplic_s = std::static_pointer_cast<aplic_s_t>(dev_ptr);
       }
+
+      if (dynamic_cast<iopmp_t*>(&*dev_ptr)) {
+        assert(!iopmp);
+        iopmp = std::static_pointer_cast<iopmp_t>(dev_ptr);
+      }
     }
   }
 
@@ -440,6 +447,16 @@ bool sim_t::mmio_store(reg_t paddr, size_t len, const uint8_t* bytes)
   if (paddr + len < paddr)
     return false;
   return bus.store(paddr, len, bytes);
+}
+
+bool sim_t::iopmp_ok(const processor_t* proc, reg_t paddr, size_t len, access_type type, bool amo)
+{
+  return !iopmp || !proc || iopmp->check(proc->get_id(), paddr, len, type, amo);
+}
+
+bool sim_t::iopmp_homogeneous(const processor_t* proc, reg_t paddr, size_t len)
+{
+  return !iopmp || !proc || iopmp->homogeneous(paddr, len);
 }
 
 void sim_t::set_rom()

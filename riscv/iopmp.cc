@@ -1,9 +1,11 @@
 // See LICENSE for license details.
 
 #include "devices.h"
+#include "dts.h"
+#include "libfdt.h"
 #include "mmu.h"
 #include "processor.h"
-#include "simif.h"
+#include "sim.h"
 #include <algorithm>
 #include <cstring>
 
@@ -383,3 +385,32 @@ void iopmp_t::flush_tlbs() const
   for (auto& [id, proc] : sim->get_harts())
     proc->get_mmu()->flush_tlb();
 }
+
+// The IOPMP checks every hart access to the memories; RRID is the hart ID.
+iopmp_t* iopmp_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base,
+                              const std::vector<std::string>& sargs UNUSED)
+{
+  uint32_t int_id, rrid_num, md_num, entry_num;
+  int rc = fdt_parse_iopmp(fdt, base, &int_id, &rrid_num, &md_num, &entry_num, "riscv,iopmp");
+  if (rc == -FDT_ERR_NOTFOUND)
+    return nullptr;
+  if (rc != 0 || rrid_num < 1 || rrid_num > IOPMP_MAX_RRID_NUM || md_num < 1 ||
+      md_num > IOPMP_MAX_MD_NUM || entry_num < 1 || entry_num > IOPMP_MAX_ENTRY_NUM)
+    throw std::runtime_error("invalid IOPMP node in the device tree");
+
+  std::vector<std::pair<reg_t, reg_t>> ranges;
+  for (auto& [addr, dev] : sim->get_bus().get_devices())
+    if (dynamic_cast<abstract_mem_t*>(dev))
+      ranges.push_back({addr, addr + dev->size() - 1});
+
+  // with AIA, the source enters the root domain and M-mode decides whether to delegate it
+  abstract_interrupt_controller_t* intctrl = sim->aplic_m ? sim->aplic_m.get() : sim->get_intctrl();
+  return new iopmp_t(sim, intctrl, int_id, rrid_num, md_num, entry_num, ranges);
+}
+
+std::string iopmp_generate_dts(const sim_t* sim UNUSED, const std::vector<std::string>& sargs UNUSED)
+{
+  return "";
+}
+
+REGISTER_BUILTIN_DEVICE(iopmp, iopmp_parse_from_fdt, iopmp_generate_dts)
