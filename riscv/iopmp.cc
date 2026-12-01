@@ -8,6 +8,7 @@
 #include "sim.h"
 #include <algorithm>
 #include <cstring>
+#include <sstream>
 
 #define IOPMP_VERSION        0x0000
 #define IOPMP_IMPLEMENTATION 0x0004
@@ -408,9 +409,33 @@ iopmp_t* iopmp_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base,
   return new iopmp_t(sim, intctrl, int_id, rrid_num, md_num, entry_num, ranges);
 }
 
-std::string iopmp_generate_dts(const sim_t* sim UNUSED, const std::vector<std::string>& sargs UNUSED)
+std::string iopmp_generate_dts(const sim_t* sim, const std::vector<std::string>& sargs UNUSED)
 {
-  return "";
+  const cfg_t& cfg = sim->get_cfg();
+  if (!cfg.iopmp)
+    return "";
+
+  isa_parser_t isa(cfg.isa, cfg.priv);
+  bool aia = isa.extension_enabled(EXT_SMAIA);
+  uint32_t rrid_num = std::min<size_t>(std::max<size_t>(IOPMP_RRID_NUM, cfg.max_hartid() + 1),
+                                       IOPMP_MAX_RRID_NUM);
+  reg_t base = IOPMP_BASE;
+  reg_t size = iopmp_t::mmio_size(rrid_num, IOPMP_ENTRY_NUM);
+  std::stringstream s;
+  s << std::hex
+    << "    iopmp@" << base << " {\n"
+       "      compatible = \"riscv,iopmp\";\n"
+       "      interrupt-parent = <&" << (aia ? "APLIC_M" : "PLIC") << ">;\n"
+       "      interrupts = <" << std::dec << IOPMP_INTERRUPT_ID << (aia ? " 0x4" : "") << ">;\n"
+    << std::hex
+    << "      reg = <0x" << (base >> 32) << " 0x" << (base & (uint32_t)-1) <<
+                   " 0x" << (size >> 32) << " 0x" << (size & (uint32_t)-1) << ">;\n"
+    << std::dec
+    << "      riscv,rrid-num = <" << rrid_num << ">;\n"
+       "      riscv,md-num = <" << IOPMP_MD_NUM << ">;\n"
+       "      riscv,entry-num = <" << IOPMP_ENTRY_NUM << ">;\n"
+       "    };\n";
+  return s.str();
 }
 
 REGISTER_BUILTIN_DEVICE(iopmp, iopmp_parse_from_fdt, iopmp_generate_dts)
