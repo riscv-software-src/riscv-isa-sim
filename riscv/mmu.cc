@@ -106,7 +106,7 @@ reg_t mmu_t::translate(mem_access_info_t access_info, reg_t len, bool check_iopm
   }
   if (!pmp_ok(paddr, len, access_info.flags.ss_access ? STORE : type, mode, access_info.flags.hlvx))
     throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
-  if (check_iopmp && !sim->iopmp_ok(proc, paddr, len, type))
+  if (check_iopmp && !sim->iopmp_ok(proc, paddr, len, type, access_info.flags.amo))
     throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
   return paddr;
 }
