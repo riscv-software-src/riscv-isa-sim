@@ -2,6 +2,9 @@
 
 #include "devices.h"
 #include "mmu.h"
+#include "processor.h"
+#include "simif.h"
+#include <algorithm>
 #include <cstring>
 
 #define IOPMP_VERSION        0x0000
@@ -38,6 +41,16 @@
 #define ERR_CFG_IE           (1u << 1)
 #define ERR_INFO_V           (1u << 0)
 #define ENTRY_CFG_MASK       0x1f
+#define ENTRY_CFG_A_SHIFT    3
+
+#define ETYPE_ILLEGAL_READ   0x01
+#define ETYPE_ILLEGAL_WRITE  0x02
+#define ETYPE_ILLEGAL_FETCH  0x03
+#define ETYPE_PARTIAL_HIT    0x04
+#define ETYPE_NOT_HIT        0x05
+#define ETYPE_UNKNOWN_RRID   0x06
+
+enum { IOPMP_OFF, IOPMP_TOR, IOPMP_NA4, IOPMP_NAPOT };
 
 static reg_t align_up(reg_t x, reg_t align)
 {
@@ -66,14 +79,18 @@ static uint32_t md_mask_hi(uint32_t md_num)
   return md_num <= SRCMD_EN_MD_NUM ? 0 : uint32_t((uint64_t(1) << (md_num - SRCMD_EN_MD_NUM)) - 1);
 }
 
-iopmp_t::iopmp_t(uint32_t rrid_num, uint32_t md_num, uint32_t entry_num)
-  : rrid_num(rrid_num), md_num(md_num), entry_num(entry_num),
+iopmp_t::iopmp_t(const simif_t* sim, abstract_interrupt_controller_t* intctrl, uint32_t interrupt_id,
+                 uint32_t rrid_num, uint32_t md_num, uint32_t entry_num,
+                 std::vector<std::pair<reg_t, reg_t>> protected_ranges)
+  : sim(sim), intctrl(intctrl), interrupt_id(interrupt_id),
+    rrid_num(rrid_num), md_num(md_num), entry_num(entry_num),
     entryoffset(entry_array_offset(rrid_num)),
     dev_size(mmio_size(rrid_num, entry_num)),
+    protected_ranges(protected_ranges),
     enable(false), mdlck(0), mdlckh(0), mdcfglck(0), entrylck(0),
     err_cfg(0), err_info(0), err_reqaddr(0), err_reqaddrh(0), err_reqid(0),
     mdcfg(md_num), srcmd_en(rrid_num), srcmd_enh(rrid_num),
-    entry_addr(entry_num), entry_addrh(entry_num), entry_cfg(entry_num)
+    entry_addr(entry_num), entry_addrh(entry_num), entry_cfg(entry_num), entry_md(entry_num, -1)
 {
   assert(rrid_num >= 1 && rrid_num <= IOPMP_MAX_RRID_NUM);
   assert(md_num >= 1 && md_num <= IOPMP_MAX_MD_NUM);
@@ -102,6 +119,7 @@ bool iopmp_t::store(reg_t addr, size_t len, const uint8_t* bytes)
   uint32_t val;
   memcpy(&val, bytes, len);
   write_reg(addr, val);
+  flush_tlbs();
   return true;
 }
 
@@ -184,15 +202,20 @@ void iopmp_t::write_reg(reg_t offset, uint32_t val)
         err_cfg = ((err_cfg | val) & LCK_L) | (val & ERR_CFG_IE);
       return;
     case IOPMP_ERR_INFO:
-      if (val & ERR_INFO_V)
+      if (val & ERR_INFO_V) {
         err_info &= ~ERR_INFO_V;
+        if (intctrl)
+          intctrl->set_interrupt_level(interrupt_id, 0);
+      }
       return;
   }
 
   if (offset >= IOPMP_MDCFG_BASE && offset < IOPMP_MDCFG_BASE + md_num * 4) {
     reg_t m = (offset - IOPMP_MDCFG_BASE) / 4;
-    if (m >= (mdcfglck >> 1))
+    if (m >= (mdcfglck >> 1)) {
       mdcfg[m] = val & 0xffff;
+      update_entry_md();
+    }
     return;
   }
 
@@ -225,4 +248,138 @@ void iopmp_t::write_reg(reg_t offset, uint32_t val)
       case 8: entry_cfg[i] = val & ENTRY_CFG_MASK; break;
     }
   }
+}
+
+// An entry belongs to the lowest-indexed MD whose range contains its index.
+void iopmp_t::update_entry_md()
+{
+  std::fill(entry_md.begin(), entry_md.end(), -1);
+  for (uint32_t m = 0; m < md_num; m++) {
+    uint32_t lo = m ? mdcfg[m - 1] : 0;
+    uint32_t hi = std::min(mdcfg[m], entry_num);
+    for (uint32_t i = lo; i < hi; i++)
+      if (entry_md[i] < 0)
+        entry_md[i] = m;
+  }
+}
+
+bool iopmp_t::protects(reg_t paddr, size_t len) const
+{
+  for (auto& [first, last] : protected_ranges)
+    if (paddr <= last && first <= paddr + len - 1)
+      return true;
+  return false;
+}
+
+// The region [first, last] of entry i in 4-byte units; false if the entry matches nothing.
+bool iopmp_t::entry_region(uint32_t i, reg_t* first, reg_t* last) const
+{
+  // address bits 65:2
+  reg_t addr = (reg_t(entry_addrh[i]) << 32) | entry_addr[i];
+
+  switch ((entry_cfg[i] >> ENTRY_CFG_A_SHIFT) & 3) {
+    case IOPMP_TOR:
+      *first = i ? (reg_t(entry_addrh[i - 1]) << 32) | entry_addr[i - 1] : 0;
+      if (addr <= *first)
+        return false;
+      *last = addr - 1;
+      return true;
+    case IOPMP_NA4:
+      *first = *last = addr;
+      return true;
+    case IOPMP_NAPOT: {
+      // k trailing 1s give 2^(k + 1) units
+      reg_t mask = addr ^ (addr + 1);
+      *first = addr & ~mask;
+      *last = *first | mask;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool iopmp_t::md_associated(uint32_t rrid, int md) const
+{
+  if (md < SRCMD_EN_MD_NUM)
+    return (srcmd_en[rrid] >> (md + 1)) & 1;
+  return (srcmd_enh[rrid] >> (md - SRCMD_EN_MD_NUM)) & 1;
+}
+
+bool iopmp_t::violation(access_type type, uint32_t etype, uint32_t rrid, uint32_t eid, reg_t paddr)
+{
+  if (!(err_info & ERR_INFO_V)) {
+    uint32_t ttype = type == LOAD ? 1 : type == STORE ? 2 : 3;
+    err_info = ERR_INFO_V | (ttype << 1) | (etype << 4);
+    err_reqaddr = paddr >> 2;
+    err_reqaddrh = paddr >> 34;
+    err_reqid = (rrid & 0xffff) | (eid << 16);
+    if ((err_cfg & ERR_CFG_IE) && intctrl)
+      intctrl->set_interrupt_level(interrupt_id, 1);
+  }
+  return false;
+}
+
+bool iopmp_t::check(uint32_t rrid, reg_t paddr, size_t len, access_type type, bool amo)
+{
+  if (!enable || !protects(paddr, len))
+    return true;
+
+  // an AMO is reported as a write
+  if (amo)
+    type = STORE;
+
+  if (rrid >= rrid_num)
+    return violation(type, ETYPE_UNKNOWN_RRID, rrid, 0, paddr);
+
+  // in 4-byte units
+  reg_t trans_first = paddr >> 2, trans_last = (paddr + (len - 1)) >> 2;
+  for (uint32_t i = 0; i < entry_num; i++) {
+    reg_t first, last;
+    if (entry_md[i] < 0 || !md_associated(rrid, entry_md[i]) || !entry_region(i, &first, &last))
+      continue;
+    if (trans_last < first || trans_first > last)
+      continue;
+    if (trans_first < first || trans_last > last)
+      return violation(type, ETYPE_PARTIAL_HIT, rrid, i, paddr);
+
+    uint32_t perm = amo ? 3 : type == LOAD ? 1 : type == STORE ? 2 : 4;
+    uint32_t etype = type == LOAD ? ETYPE_ILLEGAL_READ : type == STORE ? ETYPE_ILLEGAL_WRITE : ETYPE_ILLEGAL_FETCH;
+    return (entry_cfg[i] & perm) == perm || violation(type, etype, rrid, i, paddr);
+  }
+
+  return violation(type, ETYPE_NOT_HIT, rrid, 0, paddr);
+}
+
+// whether a boundary between x - 1 and x splits [first, last]
+static bool splits(reg_t x, reg_t first, reg_t last)
+{
+  return x > first && x <= last;
+}
+
+bool iopmp_t::homogeneous(reg_t paddr, size_t len) const
+{
+  if (!enable || !protects(paddr, len))
+    return true;
+
+  reg_t last_byte = paddr + (len - 1);
+  for (auto& [first, last] : protected_ranges)
+    if (splits(first, paddr, last_byte) || splits(last + 1, paddr, last_byte))
+      return false;
+  // the entries in 4-byte units
+  reg_t first_unit = paddr >> 2, last_unit = last_byte >> 2;
+  for (uint32_t i = 0; i < entry_num; i++) {
+    reg_t first, last;
+    if (entry_md[i] >= 0 && entry_region(i, &first, &last)
+        && (splits(first, first_unit, last_unit) || splits(last + 1, first_unit, last_unit)))
+      return false;
+  }
+  return true;
+}
+
+void iopmp_t::flush_tlbs() const
+{
+  if (!sim)
+    return;
+  for (auto& [id, proc] : sim->get_harts())
+    proc->get_mmu()->flush_tlb();
 }

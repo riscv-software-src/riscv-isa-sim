@@ -5,6 +5,7 @@
 #include "abstract_device.h"
 #include "abstract_interrupt_controller.h"
 #include "platform.h"
+#include "memtracer.h"
 #include <map>
 #include <queue>
 #include <vector>
@@ -237,18 +238,29 @@ class ns16550_t : public abstract_device_t {
 // RISC-V IOPMP with the SRCMD and MDCFG tables (Format 0) and no extensions
 class iopmp_t : public abstract_device_t {
  public:
-  iopmp_t(uint32_t rrid_num, uint32_t md_num, uint32_t entry_num);
+  iopmp_t(const simif_t* sim, abstract_interrupt_controller_t* intctrl, uint32_t interrupt_id,
+          uint32_t rrid_num, uint32_t md_num, uint32_t entry_num,
+          std::vector<std::pair<reg_t, reg_t>> protected_ranges);
   bool load(reg_t addr, size_t len, uint8_t* bytes) override;
   bool store(reg_t addr, size_t len, const uint8_t* bytes) override;
   reg_t size() override { return dev_size; }
   static reg_t mmio_size(uint32_t rrid_num, uint32_t entry_num);
+  // checks a transaction carrying RRID rrid; an AMO needs both read and write permission
+  bool check(uint32_t rrid, reg_t paddr, size_t len, access_type type, bool amo);
+  // whether check() gives the same result throughout [paddr, paddr + len)
+  bool homogeneous(reg_t paddr, size_t len) const;
 
  private:
+  const simif_t* sim;
+  abstract_interrupt_controller_t* intctrl;
+  uint32_t interrupt_id;
   const uint32_t rrid_num;
   const uint32_t md_num;
   const uint32_t entry_num;
   const reg_t entryoffset;
   const reg_t dev_size;
+  // [first, last] of the address ranges whose transactions this IOPMP checks
+  const std::vector<std::pair<reg_t, reg_t>> protected_ranges;
 
   bool enable;
   uint32_t mdlck;
@@ -266,9 +278,17 @@ class iopmp_t : public abstract_device_t {
   std::vector<uint32_t> entry_addr;
   std::vector<uint32_t> entry_addrh;
   std::vector<uint32_t> entry_cfg;
+  // the MD that each entry belongs to, or -1
+  std::vector<int> entry_md;
 
   uint32_t read_reg(reg_t offset) const;
   void write_reg(reg_t offset, uint32_t val);
+  void update_entry_md();
+  bool protects(reg_t paddr, size_t len) const;
+  bool entry_region(uint32_t i, reg_t* first, reg_t* last) const;
+  bool md_associated(uint32_t rrid, int md) const;
+  bool violation(access_type type, uint32_t etype, uint32_t rrid, uint32_t eid, reg_t paddr);
+  void flush_tlbs() const;
 };
 
 template<typename T>
