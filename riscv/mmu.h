@@ -485,7 +485,8 @@ private:
   {
     const size_t ptesize = sizeof(T);
 
-    if (!pmp_ok(pte_paddr, ptesize, LOAD, PRV_S, false))
+    if (!pmp_ok(pte_paddr, ptesize, LOAD, PRV_S, false)
+        || !sim->iopmp_ok(proc, pte_paddr, ptesize, LOAD))
       throw_access_exception(virt, addr, trap_type);
 
     void* host_pte_addr = sim->addr_to_mem(pte_paddr);
@@ -503,7 +504,8 @@ private:
   {
     const size_t ptesize = sizeof(T);
 
-    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false))
+    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false)
+        || !sim->iopmp_ok(proc, pte_paddr, ptesize, STORE))
       throw_access_exception(virt, addr, trap_type);
 
     void* host_pte_addr = sim->addr_to_mem(pte_paddr);
