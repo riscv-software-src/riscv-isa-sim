@@ -234,6 +234,43 @@ class ns16550_t : public abstract_device_t {
   static const int MAX_BACKOFF = 16;
 };
 
+// RISC-V IOPMP with the SRCMD and MDCFG tables (Format 0) and no extensions
+class iopmp_t : public abstract_device_t {
+ public:
+  iopmp_t(uint32_t rrid_num, uint32_t md_num, uint32_t entry_num);
+  bool load(reg_t addr, size_t len, uint8_t* bytes) override;
+  bool store(reg_t addr, size_t len, const uint8_t* bytes) override;
+  reg_t size() override { return dev_size; }
+  static reg_t mmio_size(uint32_t rrid_num, uint32_t entry_num);
+
+ private:
+  const uint32_t rrid_num;
+  const uint32_t md_num;
+  const uint32_t entry_num;
+  const reg_t entryoffset;
+  const reg_t dev_size;
+
+  bool enable;
+  uint32_t mdlck;
+  uint32_t mdlckh;
+  uint32_t mdcfglck;
+  uint32_t entrylck;
+  uint32_t err_cfg;
+  uint32_t err_info;
+  uint32_t err_reqaddr;
+  uint32_t err_reqaddrh;
+  uint32_t err_reqid;
+  std::vector<uint32_t> mdcfg;
+  std::vector<uint32_t> srcmd_en;
+  std::vector<uint32_t> srcmd_enh;
+  std::vector<uint32_t> entry_addr;
+  std::vector<uint32_t> entry_addrh;
+  std::vector<uint32_t> entry_cfg;
+
+  uint32_t read_reg(reg_t offset) const;
+  void write_reg(reg_t offset, uint32_t val);
+};
+
 template<typename T>
 void write_little_endian_reg(T* word, reg_t addr, size_t len, const uint8_t* bytes)
 {
