@@ -240,7 +240,7 @@ public:
     check_triggers(triggers::OPERATION_STORE, transformed_addr & ~(blocksz - 1),
       /*virt*/ false, blocksz);
 
-    reg_t paddr = translate(access_info, 1) - (transformed_addr & (blocksz - 1));
+    reg_t paddr = translate(access_info, 1, false) - (transformed_addr & (blocksz - 1));
     if (auto host_addr = sim->addr_to_mem(paddr)) {
       if (tracer.interested_in_range(paddr, paddr + blocksz, STORE))
         tracer.trace(paddr, blocksz, STORE);
@@ -257,7 +257,7 @@ public:
     check_triggers(triggers::OPERATION_STORE, transformed_addr & ~(blocksz - 1),
       /*virt*/ false, blocksz);
     convert_load_traps_to_store_traps({
-      const reg_t paddr = translate(access_info, 1) - (transformed_addr & (blocksz - 1));
+      const reg_t paddr = translate(access_info, 1, false) - (transformed_addr & (blocksz - 1));
       if (sim->reservable(paddr)) {
         if (tracer.interested_in_range(paddr, paddr + blocksz, LOAD))
           tracer.clean_invalidate(paddr, blocksz, clean, inval);
@@ -281,7 +281,7 @@ public:
 
     auto [tlb_hit, _, paddr] = access_tlb(tlb_store, vaddr);
     if (!tlb_hit)
-      paddr = translate(generate_access_info(vaddr, STORE, {}), size);
+      paddr = translate(generate_access_info(vaddr, STORE, {}), size, false);  // the store checks the IOPMP
 
     if (sim->reservable(paddr))
       // Checked reservation set subsumes paddr
@@ -465,7 +465,7 @@ private:
 
   bool svukte_qualified(mem_access_info_t access_info);
   bool svukte_fault(reg_t addr, mem_access_info_t access_info);
-  reg_t translate(mem_access_info_t access_info, reg_t len);
+  reg_t translate(mem_access_info_t access_info, reg_t len, bool check_iopmp = true);
 
   reg_t pte_load(reg_t pte_paddr, reg_t addr, bool virt, access_type trap_type, size_t ptesize) {
     if (ptesize == 4)
