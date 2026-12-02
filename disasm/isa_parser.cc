@@ -143,7 +143,7 @@ static const extension_info_t extension_infos[] = {
   {"za128rs", 32 | 64, {EXT_ZA128RS}, {"zalrsc"}},
   {"za256rs", 32 | 64, {EXT_ZA256RS}, {"zalrsc"}},
   {"za512rs", 32 | 64, {EXT_ZA512RS}, {"zalrsc"}},
-  {"zama16b", 32 | 64, {EXT_ZAMA16B}},
+  {"zama16b", 32 | 64, {EXT_ZAMA16B}, {"zicclsm"}},
   {"zmmul", 32 | 64, {EXT_ZMMUL}},
   {"zba", 32 | 64, {EXT_ZBA}},
   {"zbb", 32 | 64, {EXT_ZBB}},
