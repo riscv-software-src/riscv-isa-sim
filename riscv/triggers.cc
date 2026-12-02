@@ -628,8 +628,8 @@ std::optional<match_result_t> module_t::detect_memory_access_match(
     return std::nullopt;
 
   bool chain_ok = true;
-  std::size_t chain_start = 0; // index of the first trigger of the current chain
-  std::optional<timing_t> chain_timing; // timing of the mcontrol triggers of the current chain
+  std::size_t chain_start = 0;
+  std::optional<timing_t> chain_timing;
 
   std::optional<match_result_t> ret = std::nullopt;
   for (std::size_t i = 0; i < triggers.size(); i++) {
