@@ -349,6 +349,8 @@ void sim_t::interactive()
       out << "Bad or missing arguments for command " << cmd << std::endl;
     } catch(trap_t& t){
       out << "Received trap: " << t.name() << std::endl;
+    } catch(triggers::matched_t& t){
+      out << "Access matched a trigger" << std::endl;
     }
 #ifdef HAVE_BOOST_ASIO
     if (socketif)
@@ -806,6 +808,7 @@ void sim_t::interactive_until(const std::string& cmd, const std::vector<std::str
         return;
     }
     catch (trap_t& t) {}
+    catch (triggers::matched_t& t) {}
 
     set_procs_debug(noisy);
     step(1);
