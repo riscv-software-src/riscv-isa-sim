@@ -263,7 +263,8 @@ bool debug_module_t::store(reg_t addr, size_t len, const uint8_t* bytes)
     return true;
 
   if (addr == DEBUG_ROM_HALTED) {
-    assert (len == 4);
+    if (len != 4 || id >= hart_state.size())
+      return false;
     if (!hart_state[id].halted) {
       hart_state[id].halted = true;
       if (hart_state[id].haltgroup) {
@@ -287,13 +288,15 @@ bool debug_module_t::store(reg_t addr, size_t len, const uint8_t* bytes)
   }
 
   if (addr == DEBUG_ROM_GOING) {
-    assert(len == 4);
+    if (len != 4 || id >= hart_state.size())
+      return false;
     debug_rom_flags[id] &= ~(1 << DEBUG_ROM_FLAG_GO);
     return true;
   }
 
   if (addr == DEBUG_ROM_RESUMING) {
-    assert (len == 4);
+    if (len != 4 || id >= hart_state.size())
+      return false;
     hart_state[id].halted = false;
     hart_state[id].resumeack = true;
     debug_rom_flags[id] &= ~(1 << DEBUG_ROM_FLAG_RESUME);
