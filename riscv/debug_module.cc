@@ -88,6 +88,15 @@ debug_module_t::debug_module_t(simif_t *sim, const debug_module_config_t &config
     exit(1);
   }
 
+  // The abstract command and program buffer sit below the data registers, above whereto
+  const unsigned max_progbufsize =
+    (debug_data_start - debug_abstract_size * 4 - (DEBUG_ROM_WHERETO + 4)) / 4 -
+    (config.support_impebreak ? 1 : 0);
+  if (config.progbufsize > max_progbufsize) {
+    fprintf(stderr, "dm-progsize must be at most %u (got %u)\n", max_progbufsize, config.progbufsize);
+    exit(1);
+  }
+
   dmdata.resize(config.datacount * dmdata_reg_size);
   program_buffer = new uint8_t[program_buffer_bytes];
 
