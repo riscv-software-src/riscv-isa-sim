@@ -257,7 +257,6 @@ void htif_t::stop()
     }
     sigs << std::setfill('0') << std::hex;
 
-    // read the signature a line at a time, not all of it at once
     std::vector<uint8_t> buf(line_size);
     for (addr_t i = 0; i < sig_len; i += line_size)
     {

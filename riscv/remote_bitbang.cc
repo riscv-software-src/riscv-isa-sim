@@ -188,7 +188,7 @@ void remote_bitbang_t::execute_commands()
       if (errno == EAGAIN) {
         break;
       } else if (errno == ECONNRESET) {
-        recv_end = 0;  // The remote disconnected; handled below.
+        recv_end = 0;
       } else {
         fprintf(stderr, "remote_bitbang failed to read on socket: %s (%d)\n",
             strerror(errno), errno);

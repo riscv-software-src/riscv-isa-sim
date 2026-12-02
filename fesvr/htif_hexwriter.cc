@@ -11,7 +11,6 @@ htif_hexwriter_t::htif_hexwriter_t(size_t b, size_t w, size_t d)
 {
 }
 
-// Throw unless [taddr, taddr + len) lies within [base, base + size)
 static void check_range(addr_t base, size_t size, addr_t taddr, size_t len)
 {
   if (taddr < base || taddr - base >= size || len > size - (taddr - base)) {

@@ -233,12 +233,8 @@ static reg_t sysret_errno(sreg_t ret)
   return ret == -1 ? -errno : ret;
 }
 
-// Largest host buffer used by read and write; longer transfers are done in pieces
 static const reg_t max_rw_chunk = 1 << 20;
 
-// Transfer len bytes in pieces of at most max_rw_chunk, so that the guest's
-// length doesn't size a host buffer.  xfer(offset, n) does one host call.
-// Stops early at a short transfer or an error, as a single call would.
 template <typename F>
 static reg_t chunked_rw(reg_t len, F xfer)
 {
@@ -255,7 +251,6 @@ static reg_t chunked_rw(reg_t len, F xfer)
   return done;
 }
 
-// Read a guest path of len bytes, which must include its terminating NUL.
 static reg_t read_path(memif_t* memif, reg_t addr, reg_t len, std::vector<char>& path)
 {
   if (len > PATH_MAX)

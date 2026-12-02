@@ -262,7 +262,6 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
                   << mmu_type << ").\n";
         exit(1);
       }
-      // Sv32 is only for RV32, and Sv39/48/57 only for RV64
       unsigned xlen = procs[cpu_idx]->get_isa().get_max_xlen();
       if (vaddr_bits && (vaddr_bits == 32) != (xlen == 32)) {
         std::cerr << "core (" << cpu_idx << ") has an 'mmu-type' (" << mmu_type

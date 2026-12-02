@@ -23,7 +23,6 @@ static void help()
   exit(1);
 }
 
-// Parse a decimal field that ends at delim
 static size_t parse_field(const char* s, char delim)
 {
   char* end;
