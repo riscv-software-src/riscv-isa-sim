@@ -17,6 +17,7 @@ if (P.VU.vsew == 64 && P.VU.widen == 1 && !P.VU.altfmt) {
     auto& res = P.VU.mt_elt<float64_t>(td, m, n);
 
     res = f64_add(res, f64_mul(a[0], b[0]));
+    softfloat_exceptionFlags &= softfloat_flag_invalid | softfloat_flag_overflow;
   })
 } else if (P.VU.vsew == 32 && P.VU.widen == 1 && !P.VU.altfmt) {
   require_extension(EXT_ZVTFMM);
@@ -28,6 +29,7 @@ if (P.VU.vsew == 64 && P.VU.widen == 1 && !P.VU.altfmt) {
     auto& res = P.VU.mt_elt<float32_t>(td, m, n);
 
     res = f32_add(res, f32_mul(a[0], b[0]));
+    softfloat_exceptionFlags &= softfloat_flag_invalid | softfloat_flag_overflow;
   })
 } else if (P.VU.vsew == 16 && P.VU.widen == 2 && !P.VU.altfmt) {
   require_extension(EXT_ZVTFP16FMM);
