@@ -14,6 +14,7 @@
 #include <termios.h>
 #include <sstream>
 #include <iostream>
+#include <algorithm>
 #define RISCV_AT_FDCWD -100
 
 #ifdef __GNUC__
@@ -232,6 +233,28 @@ static reg_t sysret_errno(sreg_t ret)
   return ret == -1 ? -errno : ret;
 }
 
+// Largest host buffer used by read and write; longer transfers are done in pieces
+static const reg_t max_rw_chunk = 1 << 20;
+
+// Transfer len bytes in pieces of at most max_rw_chunk, so that the guest's
+// length doesn't size a host buffer.  xfer(offset, n) does one host call.
+// Stops early at a short transfer or an error, as a single call would.
+template <typename F>
+static reg_t chunked_rw(reg_t len, F xfer)
+{
+  reg_t done = 0;
+  do {
+    reg_t n = std::min(len - done, max_rw_chunk);
+    ssize_t ret = xfer(done, n);
+    if (ret < 0)
+      return done ? done : sysret_errno(ret);
+    done += ret;
+    if ((reg_t)ret < n)
+      break;
+  } while (done < len);
+  return done;
+}
+
 // Read a guest path of len bytes, which must include its terminating NUL.
 static reg_t read_path(memif_t* memif, reg_t addr, reg_t len, std::vector<char>& path)
 {
@@ -246,38 +269,46 @@ static reg_t read_path(memif_t* memif, reg_t addr, reg_t len, std::vector<char>&
 
 reg_t syscall_t::sys_read(reg_t fd, reg_t pbuf, reg_t len, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
 {
-  std::vector<char> buf(len);
-  ssize_t ret = read(fds.lookup(fd), buf.data(), len);
-  reg_t ret_errno = sysret_errno(ret);
-  if (ret > 0)
-    memif->write(pbuf, ret, buf.data());
-  return ret_errno;
+  std::vector<char> buf(std::min(len, max_rw_chunk));
+  int hostfd = fds.lookup(fd);
+  return chunked_rw(len, [&](reg_t offset, reg_t n) {
+    ssize_t ret = read(hostfd, buf.data(), n);
+    if (ret > 0)
+      memif->write(pbuf + offset, ret, buf.data());
+    return ret;
+  });
 }
 
 reg_t syscall_t::sys_pread(reg_t fd, reg_t pbuf, reg_t len, reg_t off, reg_t a4, reg_t a5, reg_t a6)
 {
-  std::vector<char> buf(len);
-  ssize_t ret = pread(fds.lookup(fd), buf.data(), len, off);
-  reg_t ret_errno = sysret_errno(ret);
-  if (ret > 0)
-    memif->write(pbuf, ret, buf.data());
-  return ret_errno;
+  std::vector<char> buf(std::min(len, max_rw_chunk));
+  int hostfd = fds.lookup(fd);
+  return chunked_rw(len, [&](reg_t offset, reg_t n) {
+    ssize_t ret = pread(hostfd, buf.data(), n, off + offset);
+    if (ret > 0)
+      memif->write(pbuf + offset, ret, buf.data());
+    return ret;
+  });
 }
 
 reg_t syscall_t::sys_write(reg_t fd, reg_t pbuf, reg_t len, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
 {
-  std::vector<char> buf(len);
-  memif->read(pbuf, len, buf.data());
-  reg_t ret = sysret_errno(write(fds.lookup(fd), buf.data(), len));
-  return ret;
+  std::vector<char> buf(std::min(len, max_rw_chunk));
+  int hostfd = fds.lookup(fd);
+  return chunked_rw(len, [&](reg_t offset, reg_t n) {
+    memif->read(pbuf + offset, n, buf.data());
+    return write(hostfd, buf.data(), n);
+  });
 }
 
 reg_t syscall_t::sys_pwrite(reg_t fd, reg_t pbuf, reg_t len, reg_t off, reg_t a4, reg_t a5, reg_t a6)
 {
-  std::vector<char> buf(len);
-  memif->read(pbuf, len, buf.data());
-  reg_t ret = sysret_errno(pwrite(fds.lookup(fd), buf.data(), len, off));
-  return ret;
+  std::vector<char> buf(std::min(len, max_rw_chunk));
+  int hostfd = fds.lookup(fd);
+  return chunked_rw(len, [&](reg_t offset, reg_t n) {
+    memif->read(pbuf + offset, n, buf.data());
+    return pwrite(hostfd, buf.data(), n, off + offset);
+  });
 }
 
 reg_t syscall_t::sys_close(reg_t fd, reg_t a1, reg_t a2, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
@@ -430,13 +461,13 @@ reg_t syscall_t::sys_mkdirat(reg_t dirfd, reg_t pname, reg_t len, reg_t mode, re
 
 reg_t syscall_t::sys_getcwd(reg_t pbuf, reg_t size, reg_t a2, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
 {
-  std::vector<char> buf(size);
-  char* ret = getcwd(buf.data(), size);
+  char buf[PATH_MAX];
+  char* ret = getcwd(buf, sizeof(buf));
   if (ret == NULL)
     return sysret_errno(-1);
-  std::string tmp = undo_chroot(buf.data());
+  std::string tmp = undo_chroot(buf);
   if (size <= tmp.size())
-    return -ENOMEM;
+    return -ERANGE;
   memif->write(pbuf, tmp.size() + 1, tmp.data());
   return tmp.size() + 1;
 }
@@ -471,8 +502,10 @@ reg_t syscall_t::sys_getmainvars(reg_t pbuf, reg_t limit, reg_t a2, reg_t a3, re
 reg_t syscall_t::sys_chdir(reg_t path, reg_t a1, reg_t a2, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
 {
   size_t size = 0;
-  while (memif->read_uint8(path + size++))
-    ;
+  while (memif->read_uint8(path + size++)) {
+    if (size >= PATH_MAX)
+      return -ENAMETOOLONG;
+  }
   std::vector<char> buf(size);
   for (size_t offset = 0;; offset++)
   {
@@ -546,6 +579,7 @@ reg_t syscall_t::sys_readlinkat(reg_t dirfd, reg_t ppathname, reg_t ppathname_si
   if (reg_t err = read_path(memif, ppathname, ppathname_size, pathname))
     return err;
 
+  bufsiz = std::min<reg_t>(bufsiz, PATH_MAX);
   std::vector<char> buf(bufsiz);
   ssize_t ret = sysret_errno(AT_SYSCALL(readlinkat, dirfd, pathname.data(), buf.data(), bufsiz));
   if (ret > 0)
