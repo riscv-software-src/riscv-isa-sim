@@ -338,7 +338,6 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
     reg_t device_base = 0;
     abstract_device_t* device = factory->parse_from_fdt(fdt, this, &device_base, sargs);
     if (device) {
-      assert(device_base);
       std::shared_ptr<abstract_device_t> dev_ptr(device);
       add_device(device_base, dev_ptr);
 
