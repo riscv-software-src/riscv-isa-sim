@@ -2258,8 +2258,8 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   }
 
   if (ext_enabled(EXT_ZVFBFWMA)) {
-    DEFINE_VECTOR_VV(vfwmaccbf16_vv);
-    DEFINE_VECTOR_VF(vfwmaccbf16_vf);
+    DEFINE_VECTOR_MULTIPLYADD_VV(vfwmaccbf16_vv);
+    DEFINE_VECTOR_MULTIPLYADD_VF(vfwmaccbf16_vf);
   }
 
   if (ext_enabled(EXT_ZMMUL)) {
