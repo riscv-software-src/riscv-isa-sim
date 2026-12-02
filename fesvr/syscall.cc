@@ -328,7 +328,7 @@ reg_t syscall_t::sys_fstat(reg_t fd, reg_t pbuf, reg_t a2, reg_t a3, reg_t a4, r
 {
   struct stat buf;
   reg_t ret = sysret_errno(fstat(fds.lookup(fd), &buf));
-  if (ret != (reg_t)-1)
+  if (ret == 0)
   {
     riscv_stat rbuf(buf, htif);
     memif->write(pbuf, sizeof(rbuf), &rbuf);
@@ -354,7 +354,7 @@ reg_t syscall_t::sys_lstat(reg_t pname, reg_t len, reg_t pbuf, reg_t a3, reg_t a
 
   struct stat buf;
   reg_t ret = sysret_errno(lstat(do_chroot(name.data()).c_str(), &buf));
-  if (ret != (reg_t)-1)
+  if (ret == 0)
   {
     riscv_stat rbuf(buf, htif);
     memif->write(pbuf, sizeof(rbuf), &rbuf);
@@ -373,7 +373,7 @@ reg_t syscall_t::sys_statx(reg_t fd, reg_t pname, reg_t len, reg_t flags, reg_t 
 
   struct statx buf;
   reg_t ret = sysret_errno(statx(fds.lookup(fd), do_chroot(name.data()).c_str(), flags, mask, &buf));
-  if (ret != (reg_t)-1)
+  if (ret == 0)
   {
     riscv_statx rbuf(buf, htif);
     memif->write(pbuf, sizeof(rbuf), &rbuf);
@@ -404,7 +404,7 @@ reg_t syscall_t::sys_fstatat(reg_t dirfd, reg_t pname, reg_t len, reg_t pbuf, re
 
   struct stat buf;
   reg_t ret = sysret_errno(AT_SYSCALL(fstatat, dirfd, name.data(), &buf, flags));
-  if (ret != (reg_t)-1)
+  if (ret == 0)
   {
     riscv_stat rbuf(buf, htif);
     memif->write(pbuf, sizeof(rbuf), &rbuf);
