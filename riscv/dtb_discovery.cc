@@ -131,6 +131,13 @@ void discover_memory_from_dtb(const void* fdt,
       exit(1);
     }
 
+    if (!mem_cfg_t::check_if_supported(base, size)) {
+      fprintf(stderr, "DTB memory node '%s' has an unsupported region {base = 0x%" PRIx64
+              ", size = 0x%" PRIx64 "}: both must be multiples of 4 KiB, and size nonzero\n",
+              node_name, base, size);
+      exit(1);
+    }
+
     fprintf(stdout,
             "DTB memory device: %s - Memory initialized at [0x%016" PRIx64 ", 0x%016" PRIx64 ")\n",
             node_name, base, base + size);
