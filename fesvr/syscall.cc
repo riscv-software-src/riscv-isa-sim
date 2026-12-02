@@ -338,6 +338,10 @@ reg_t syscall_t::sys_fstat(reg_t fd, reg_t pbuf, reg_t a2, reg_t a3, reg_t a4, r
 
 reg_t syscall_t::sys_fcntl(reg_t fd, reg_t cmd, reg_t arg, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
 {
+  // Pass through only commands whose argument is a plain integer; others,
+  // such as F_GETLK, take a pointer that the host would dereference
+  if (cmd != F_GETFD && cmd != F_SETFD && cmd != F_GETFL && cmd != F_SETFL)
+    return -EINVAL;
   return sysret_errno(fcntl(fds.lookup(fd), cmd, arg));
 }
 
