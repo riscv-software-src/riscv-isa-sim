@@ -832,6 +832,10 @@ void sim_t::interactive_dumpmems(const std::string& cmd, const std::vector<std::
 void sim_t::interactive_mtime(const std::string& cmd, const std::vector<std::string>& args)
 {
   std::ostream out(sout_.rdbuf());
+  if (!clint) {
+    out << "No CLINT" << std::endl;
+    return;
+  }
   out << std::hex << std::setfill('0') << "0x" << std::setw(16)
       << clint->get_mtime() << std::endl;
 }
@@ -843,6 +847,10 @@ void sim_t::interactive_mtimecmp(const std::string& cmd, const std::vector<std::
 
   processor_t *p = get_core(args[0]);
   std::ostream out(sout_.rdbuf());
+  if (!clint) {
+    out << "No CLINT" << std::endl;
+    return;
+  }
   out << std::hex << std::setfill('0') << "0x" << std::setw(16)
       << clint->get_mtimecmp(p->get_id()) << std::endl;
 }
