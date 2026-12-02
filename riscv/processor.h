@@ -22,6 +22,10 @@
 #define FIRST_HPMCOUNTER 3
 #define N_HPMCOUNTERS 29
 
+// The mhpmevent event field, and the events Spike counts
+#define MHPMEVENT_EVENT 0x00FFFFFFFFFFFFFFULL  // mhpmevent[55:0]
+#define HPM_EVENT_FENCE 1  // a FENCE instruction retires (not FENCE.TSO or PAUSE)
+
 class processor_t;
 class mmu_t;
 typedef reg_t (*insn_func_t)(processor_t*, insn_t, reg_t);
@@ -115,6 +119,7 @@ struct state_t
   csr_t_p mcounteren;
   csr_t_p mcountinhibit;
   csr_t_p mevent[N_HPMCOUNTERS];
+  hpmcounter_csr_t_p mhpmcounter[N_HPMCOUNTERS];  // null without Zihpm
   csr_t_p mnstatus;
   csr_t_p mnepc;
   csr_t_p scounteren;
@@ -248,6 +253,7 @@ public:
   void enable_log_commits();
   bool get_log_commits_enabled() const { return log_commits_enabled; }
   void reset();
+  void count_hpm_event(reg_t event); // count event in each mhpmcounter that selects it
   void step(size_t n); // run for n cycles
   void put_csr(int which, reg_t val);
   uint32_t get_id() const { return id; }
