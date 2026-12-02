@@ -555,9 +555,13 @@ bool debug_module_t::dmi_read(unsigned address, uint32_t *value)
           dmstatus.anyresumeack = false;
           dmstatus.allunavail = true;
           dmstatus.anyunavail = false;
+          bool allhavereset = true;
+          bool anyhavereset = false;
           for (const auto& [hart_id, hart] : sim->get_harts()) {
             if (hart_selected(hart_id)) {
               dmstatus.allnonexistant = false;
+              allhavereset &= hart_state[hart_id].havereset;
+              anyhavereset |= hart_state[hart_id].havereset;
               if (hart_state[hart_id].resumeack) {
                 dmstatus.anyresumeack = true;
               } else {
@@ -586,8 +590,8 @@ bool debug_module_t::dmi_read(unsigned address, uint32_t *value)
 
           result = set_field(result, DM_DMSTATUS_IMPEBREAK,
               dmstatus.impebreak);
-          result = set_field(result, DM_DMSTATUS_ALLHAVERESET, selected_hart_state().havereset);
-          result = set_field(result, DM_DMSTATUS_ANYHAVERESET, selected_hart_state().havereset);
+          result = set_field(result, DM_DMSTATUS_ALLHAVERESET, allhavereset);
+          result = set_field(result, DM_DMSTATUS_ANYHAVERESET, anyhavereset);
           result = set_field(result, DM_DMSTATUS_ALLNONEXISTENT, dmstatus.allnonexistant);
           result = set_field(result, DM_DMSTATUS_ALLUNAVAIL, dmstatus.allunavail);
           result = set_field(result, DM_DMSTATUS_ALLRUNNING, dmstatus.allrunning);
@@ -1384,7 +1388,10 @@ bool debug_module_t::dmi_write(unsigned address, uint32_t value)
         if (config.support_haltgroups &&
             get_field(value, DM_DMCS2_HGWRITE) &&
             get_field(value, DM_DMCS2_GROUPTYPE) == 0) {
-          selected_hart_state().haltgroup = get_field(value, DM_DMCS2_GROUP);
+          for (const auto& [hart_id, hart] : sim->get_harts()) {
+            if (hart_selected(hart_id))
+              hart_state[hart_id].haltgroup = get_field(value, DM_DMCS2_GROUP);
+          }
         }
         return true;
       case DM_CUSTOM:
