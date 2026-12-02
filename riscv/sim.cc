@@ -244,14 +244,15 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
     rc = fdt_parse_mmu_type(fdt, cpu_offset, &mmu_type);
     procs[cpu_idx]->set_max_vaddr_bits(0);
     if (rc == 0) {
+      unsigned vaddr_bits = 0;
       if (strncmp(mmu_type, "riscv,sv32", strlen("riscv,sv32")) == 0) {
-        procs[cpu_idx]->set_max_vaddr_bits(32);
+        vaddr_bits = 32;
       } else if (strncmp(mmu_type, "riscv,sv39", strlen("riscv,sv39")) == 0) {
-        procs[cpu_idx]->set_max_vaddr_bits(39);
+        vaddr_bits = 39;
       } else if (strncmp(mmu_type, "riscv,sv48", strlen("riscv,sv48")) == 0) {
-        procs[cpu_idx]->set_max_vaddr_bits(48);
+        vaddr_bits = 48;
       } else if (strncmp(mmu_type, "riscv,sv57", strlen("riscv,sv57")) == 0) {
-        procs[cpu_idx]->set_max_vaddr_bits(57);
+        vaddr_bits = 57;
       } else if (strncmp(mmu_type, "riscv,sbare", strlen("riscv,sbare")) == 0) {
         // has been set in the beginning
       } else {
@@ -261,6 +262,14 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
                   << mmu_type << ").\n";
         exit(1);
       }
+      // Sv32 is only for RV32, and Sv39/48/57 only for RV64
+      unsigned xlen = procs[cpu_idx]->get_isa().get_max_xlen();
+      if (vaddr_bits && (vaddr_bits == 32) != (xlen == 32)) {
+        std::cerr << "core (" << cpu_idx << ") has an 'mmu-type' (" << mmu_type
+                  << ") that is not valid for RV" << xlen << ".\n";
+        exit(1);
+      }
+      procs[cpu_idx]->set_max_vaddr_bits(vaddr_bits);
     }
 
     procs[cpu_idx]->reset();
