@@ -1,6 +1,8 @@
 // See LICENSE for license details.
 
 #include <iostream>
+#include <sstream>
+#include <stdexcept>
 #include <cassert>
 #include "htif_hexwriter.h"
 
@@ -9,13 +11,23 @@ htif_hexwriter_t::htif_hexwriter_t(size_t b, size_t w, size_t d)
 {
 }
 
+// Throw unless [taddr, taddr + len) lies within [base, base + size)
+static void check_range(addr_t base, size_t size, addr_t taddr, size_t len)
+{
+  if (taddr < base || taddr - base >= size || len > size - (taddr - base)) {
+    std::ostringstream s;
+    s << std::hex << "address range 0x" << taddr << "-0x" << taddr + len
+      << " is outside the hex image at 0x" << base << "-0x" << base + size;
+    throw std::out_of_range(s.str());
+  }
+}
+
 void htif_hexwriter_t::read_chunk(addr_t taddr, size_t len, void* vdst)
 {
+  check_range(base, width*depth, taddr, len);
   taddr -= base;
 
   assert(len % chunk_align() == 0);
-  assert(taddr < width*depth);
-  assert(taddr+len <= width*depth);
 
   uint8_t* dst = (uint8_t*)vdst;
   while(len)
@@ -34,11 +46,10 @@ void htif_hexwriter_t::read_chunk(addr_t taddr, size_t len, void* vdst)
 
 void htif_hexwriter_t::write_chunk(addr_t taddr, size_t len, const void* vsrc)
 {
+  check_range(base, width*depth, taddr, len);
   taddr -= base;
 
   assert(len % chunk_align() == 0);
-  assert(taddr < width*depth);
-  assert(taddr+len <= width*depth);
 
   const uint8_t* src = (const uint8_t*)vsrc;
   while(len)
