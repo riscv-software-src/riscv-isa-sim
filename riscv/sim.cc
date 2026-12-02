@@ -10,6 +10,7 @@
 #include "platform.h"
 #include "libfdt.h"
 #include "socketif.h"
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <iostream>
@@ -183,8 +184,10 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
   size_t cpu_idx = 0;
   cpu_offset = fdt_get_offset(fdt, "/cpus");
   cpu_map_offset = fdt_get_offset(fdt, "/cpus/cpu-map");
-  if (cpu_offset < 0)
-    return;
+  if (cpu_offset < 0) {
+    std::cerr << "DTB has no /cpus node\n";
+    exit(1);
+  }
 
   for (cpu_offset = fdt_get_first_subnode(fdt, cpu_offset); cpu_offset >= 0;
        cpu_offset = fdt_get_next_subnode(fdt, cpu_offset)) {
@@ -210,6 +213,14 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
     rc = fdt_parse_hartid(fdt, cpu_offset, &hartid);
     if (rc != 0) {
       std::cerr << "core (" << cpu_idx << ") has an invalid or missing `reg` (hartid)\n";
+      exit(1);
+    }
+
+    // the debug module and other per-hart state are sized from cfg->hartids
+    if (std::find(cfg->hartids.begin(), cfg->hartids.end(), hartid) == cfg->hartids.end() ||
+        harts.count(hartid)) {
+      std::cerr << "core (" << cpu_idx << ") has hart ID " << hartid
+                << ", which is repeated or not one of the hart IDs given by -p or --hartids\n";
       exit(1);
     }
 
@@ -255,6 +266,12 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
     procs[cpu_idx]->reset();
 
     cpu_idx++;
+  }
+
+  if (cpu_idx != cfg->nprocs()) {
+    std::cerr << "DTB has " << cpu_idx << " CPUs, but -p or --hartids gave "
+              << cfg->nprocs() << "\n";
+    exit(1);
   }
 
   // parse IMSICs & create MMIO portions
