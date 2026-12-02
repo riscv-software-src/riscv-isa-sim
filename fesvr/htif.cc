@@ -250,18 +250,25 @@ void htif_t::stop()
 {
   if (!sig_file.empty() && sig_len) // print final torture test signature
   {
-    std::vector<uint8_t> buf(sig_len);
-    mem.read(sig_addr, sig_len, buf.data());
-
     std::ofstream sigs(sig_file);
-    assert(sigs && "can't open signature file!");
+    if (!sigs) {
+      std::cerr << "Can't open signature file " << sig_file << "\n";
+      exit(-1);
+    }
     sigs << std::setfill('0') << std::hex;
 
+    // read the signature a line at a time, not all of it at once
+    std::vector<uint8_t> buf(line_size);
     for (addr_t i = 0; i < sig_len; i += line_size)
     {
+      try {
+        mem.read(sig_addr + i, std::min<addr_t>(line_size, sig_len - i), buf.data());
+      } catch (mem_trap_t& t) {
+        bad_address("reading the signature", t.get_tval());
+      }
       for (addr_t j = line_size; j > 0; j--)
           if (i+j <= sig_len)
-            sigs << std::setw(2) << (uint16_t)buf[i+j-1];
+            sigs << std::setw(2) << (uint16_t)buf[j-1];
           else
             sigs << std::setw(2) << (uint16_t)0;
       sigs << '\n';
@@ -376,9 +383,14 @@ void htif_t::parse_arguments(int argc, char ** argv)
       case HTIF_LONG_OPTIONS_OPTIND + 4:
         payloads.push_back(optarg);
         break;
-      case HTIF_LONG_OPTIONS_OPTIND + 5:
-        line_size = atoi(optarg);
+      case HTIF_LONG_OPTIONS_OPTIND + 5: {
+        char* end;
+        long val = strtol(optarg, &end, 10);
+        if (end == optarg || *end || val <= 0 || val > INT_MAX)
+          throw std::invalid_argument("--signature-granularity must be a positive integer");
+        line_size = val;
         break;
+      }
       case HTIF_LONG_OPTIONS_OPTIND + 6:
         targs.push_back(optarg);
         break;
