@@ -449,7 +449,8 @@ int fdt_parse_hartid(const void *fdt, int cpu_offset, uint32_t *hartid)
     return rc;
 
   val = (fdt32_t*) fdt_getprop(fdt, cpu_offset, "reg", &len);
-  if (!val || len < (int) sizeof(fdt32_t))
+  // a whole number of cells, so that a second cell, if any, is complete
+  if (!val || len < (int) sizeof(fdt32_t) || len % (int) sizeof(fdt32_t))
     return -EINVAL;
 
   if (len > (int) sizeof(fdt32_t))
