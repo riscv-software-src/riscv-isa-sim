@@ -40,6 +40,9 @@ int main(int UNUSED argc, char** argv)
   std::smatch m;
 
   while (getline(cin,s)){
+    // Only a line's prefix can match; bound it, as std::regex recurses per character.
+    if (s.size() > 256)
+      s.resize(256);
     if (regex_search(s, m, reg)){
       // the opcode string
       string op = m[1].str();
