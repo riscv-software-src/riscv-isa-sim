@@ -323,7 +323,7 @@ static std::vector<size_t> parse_hartids(const char *s)
   return hartids;
 }
 
-int main(int argc, char** argv)
+static int spike_main(int argc, char** argv)
 {
   bool debug = false;
   bool halted = false;
@@ -613,4 +613,14 @@ int main(int argc, char** argv)
     delete mem.second;
 
   return return_code;
+}
+
+int main(int argc, char** argv)
+{
+  try {
+    return spike_main(argc, argv);
+  } catch (const std::exception& e) {
+    fprintf(stderr, "%s: %s\n", argv[0], e.what());
+    return 1;
+  }
 }

@@ -40,7 +40,12 @@ int main(int argc, char** argv)
   htif_hexwriter_t htif(base, width, depth);
   memif_t memif(&htif);
   reg_t entry;
-  load_elf(argv[3], &memif, &entry, 0);
+  try {
+    load_elf(argv[3], &memif, &entry, 0);
+  } catch (const std::exception& e) {
+    std::cerr << argv[0] << ": " << e.what() << std::endl;
+    return 1;
+  }
   std::cout << htif;
 
   return 0;
