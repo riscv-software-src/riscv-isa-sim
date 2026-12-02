@@ -19,6 +19,10 @@
 
 #include "remote_bitbang.h"
 
+#ifndef MSG_NOSIGNAL
+#  define MSG_NOSIGNAL 0  // macOS uses SO_NOSIGPIPE instead
+#endif
+
 #if 1
 #  define D(x) x
 #else
@@ -93,6 +97,10 @@ void remote_bitbang_t::accept()
     }
   } else {
     fcntl(client_fd, F_SETFL, O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+    int nosigpipe = 1;
+    setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, sizeof(int));
+#endif
   }
 }
 
@@ -145,8 +153,22 @@ void remote_bitbang_t::execute_commands()
       }
       unsigned sent = 0;
       while (sent < send_offset) {
-        ssize_t bytes = write(client_fd, send_buf + sent, send_offset);
+        ssize_t bytes = send(client_fd, send_buf + sent, send_offset - sent,
+            MSG_NOSIGNAL);
         if (bytes == -1) {
+          if (errno == EAGAIN || errno == EINTR) {
+            // The client isn't reading yet; wait for room rather than drop replies.
+            struct pollfd fd = {client_fd, POLLOUT, 0};
+            poll(&fd, 1, -1);
+            continue;
+          }
+          if (errno == EPIPE || errno == ECONNRESET) {
+            fprintf(stderr, "remote_bitbang client disconnected: %s\n", strerror(errno));
+            close(client_fd);
+            client_fd = 0;
+            recv_start = recv_end = 0;
+            return;
+          }
           fprintf(stderr, "failed to write to socket: %s (%d)\n", strerror(errno), errno);
           abort();
         }
@@ -165,6 +187,8 @@ void remote_bitbang_t::execute_commands()
     if (recv_end == -1) {
       if (errno == EAGAIN) {
         break;
+      } else if (errno == ECONNRESET) {
+        recv_end = 0;  // The remote disconnected; handled below.
       } else {
         fprintf(stderr, "remote_bitbang failed to read on socket: %s (%d)\n",
             strerror(errno), errno);
