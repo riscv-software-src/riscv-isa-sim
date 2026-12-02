@@ -201,7 +201,6 @@ std::string dts_to_dtb(const std::string& dtc_input)
   return dtc_compile(dtc_input, true);
 }
 
-// Read a property of at least min_len bytes: exit with an error if it is present but shorter
 static const fdt32_t *fdt_getprop_min(const void *fdt, int node, const char *name, int min_len)
 {
   int len;
@@ -449,7 +448,6 @@ int fdt_parse_hartid(const void *fdt, int cpu_offset, uint32_t *hartid)
     return rc;
 
   val = (fdt32_t*) fdt_getprop(fdt, cpu_offset, "reg", &len);
-  // a whole number of cells, so that a second cell, if any, is complete
   if (!val || len < (int) sizeof(fdt32_t) || len % (int) sizeof(fdt32_t))
     return -EINVAL;
 
