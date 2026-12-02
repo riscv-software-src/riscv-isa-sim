@@ -528,7 +528,7 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
     int r = std::find(xpr_name, xpr_name + NXPR, args[1]) - xpr_name;
     if (r == NXPR)
       r = atoi(args[1].c_str());
-    if (r >= NXPR)
+    if (r < 0 || r >= NXPR)
       throw trap_interactive();
     if ((p->get_xlen() == 32) && (size == 64)) {
       if (r % 2 != 0)
@@ -541,7 +541,7 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
     int r = std::find(fpr_name, fpr_name + NFPR, args[1]) - fpr_name;
     if (r == NFPR)
       r = atoi(args[1].c_str());
-    if (r >= NFPR)
+    if (r < 0 || r >= NFPR)
       throw trap_interactive();
     return p->get_state()->FPR[r];
   }
@@ -763,7 +763,8 @@ void sim_t::interactive_until(const std::string& cmd, const std::vector<std::str
   if (args.size() < 3)
     throw trap_interactive();
 
-  if (args.size() == 4 || (args[0] == "pc" && args.size() == 3)) //dont check mem with arg len = 3
+  bool until_mem_paddr = args[0] == "mem" && args.size() == 3;
+  if (!until_mem_paddr) // every other form has a core argument
     get_core(args[1]); // make sure that argument is a valid core number
 
   char *end;
@@ -774,7 +775,6 @@ void sim_t::interactive_until(const std::string& cmd, const std::vector<std::str
     throw trap_interactive();
 
   // mask bits above max_xlen
-  bool until_mem_paddr = args[0] == "mem" && args.size() == 3;
   size_t procnum = until_mem_paddr ? 0 : strtol(args[1].c_str(), NULL, 10);
   int max_xlen = procs[procnum]->get_isa().get_max_xlen();
   if (max_xlen == 32) val &= 0xFFFFFFFF;
