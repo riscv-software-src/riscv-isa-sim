@@ -98,6 +98,9 @@ enum class smmpt_status_t {
 using smmpt43_mpte_loader_t = std::function<bool(reg_t, reg_t*)>;
 smmpt_status_t smmpt43_check(reg_t mmpt, reg_t paddr, reg_t len, access_type type,
                              reg_t mode, const smmpt43_mpte_loader_t& load_mpte);
+using smmpt_mpte_loader_t = std::function<bool(reg_t, size_t, reg_t*)>;
+smmpt_status_t smmpt_check(reg_t mmpt, unsigned xlen, reg_t paddr, reg_t len,
+                           reg_t required_xwr, const smmpt_mpte_loader_t& load_mpte);
 
 [[noreturn]] void throw_access_exception(bool virt, reg_t addr, access_type type);
 [[noreturn]] void throw_page_fault_exception(bool virt, reg_t addr, access_type type);
@@ -500,27 +503,33 @@ private:
 
   template<typename T> inline reg_t pte_load(reg_t pte_paddr, reg_t addr, bool virt, access_type trap_type)
   {
-    const size_t ptesize = sizeof(T);
-
-    if (!pmp_ok(pte_paddr, ptesize, LOAD, PRV_S, false))
+    reg_t pte;
+    if (!pmp_ok(pte_paddr, sizeof(T), LOAD, PRV_S, false) ||
+        smmpt_check(pte_paddr, sizeof(T), LOAD, PRV_S) == smmpt_status_t::FAULT ||
+        !load_table_entry<T>(pte_paddr, &pte))
       throw_access_exception(virt, addr, trap_type);
+    return pte;
+  }
 
-    void* host_pte_addr = sim->addr_to_mem(pte_paddr);
-    target_endian<T> target_pte;
-    if (host_pte_addr) {
-      memcpy(&target_pte, host_pte_addr, ptesize);
-    } else if (!mmio_load(pte_paddr, ptesize, (uint8_t*)&target_pte)) {
-      throw_access_exception(virt, addr, trap_type);
+  template<typename T> bool load_table_entry(reg_t paddr, reg_t* entry)
+  {
+    target_endian<T> target_entry;
+    if (const void* host_addr = sim->addr_to_mem(paddr)) {
+      memcpy(&target_entry, host_addr, sizeof(T));
+    } else if (!mmio_load(paddr, sizeof(T), (uint8_t*)&target_entry)) {
+      return false;
     }
 
-    return from_target(target_pte);
+    *entry = from_target(target_entry);
+    return true;
   }
 
   template<typename T> inline void pte_store(reg_t pte_paddr, reg_t new_pte, reg_t addr, bool virt, access_type trap_type)
   {
     const size_t ptesize = sizeof(T);
 
-    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false))
+    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false) ||
+        smmpt_check(pte_paddr, ptesize, STORE, PRV_S) == smmpt_status_t::FAULT)
       throw_access_exception(virt, addr, trap_type);
 
     void* host_pte_addr = sim->addr_to_mem(pte_paddr);
@@ -587,8 +596,8 @@ private:
   std::optional<base_pmpaddr_csr_t*> pmp_lookup(reg_t addr, reg_t len, size_t start, size_t pmp_num);
   bool pmp_ok(reg_t addr, reg_t len, access_type type, reg_t mode, bool hlvx);
   bool spmp_ok(reg_t addr, reg_t len, access_type type, reg_t mode);
-  smmpt_status_t smmpt_check(reg_t addr, reg_t len, access_type type, reg_t mode);
-  bool smmpt43_load_mpte(reg_t mpte_paddr, reg_t* mpte);
+  reg_t active_mmpt(reg_t effective_priv) const;
+  smmpt_status_t smmpt_check(reg_t addr, reg_t len, access_type type, reg_t mode, bool ss_access = false);
 
 #ifdef RISCV_ENABLE_DUAL_ENDIAN
   bool target_big_endian;

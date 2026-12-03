@@ -104,10 +104,11 @@ reg_t mmu_t::translate(mem_access_info_t access_info, reg_t len)
     if ((satp == SATP_MODE_OFF) && (mode < PRV_M) && !spmp_ok(paddr, len, type, mode))
       throw_page_fault_exception(virt, addr, type);
   }
-  if (!pmp_ok(paddr, len, access_info.flags.ss_access ? STORE : type, mode, access_info.flags.hlvx))
-    throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
-  if (smmpt_check(paddr, len, access_info.flags.ss_access ? STORE : type, mode) == smmpt_status_t::FAULT)
-    throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
+  const bool ss_access = access_info.flags.ss_access;
+  const access_type trap_type = ss_access ? STORE : type;
+  if (!pmp_ok(paddr, len, trap_type, mode, access_info.flags.hlvx) ||
+      smmpt_check(paddr, len, type, mode, ss_access) == smmpt_status_t::FAULT)
+    throw_access_exception(virt, addr, trap_type);
   return paddr;
 }
 
@@ -471,7 +472,7 @@ tlb_entry_t mmu_t::refill_tlb(reg_t vaddr, reg_t paddr, char* host_addr, access_
 
   if (in_mprv()
       || !pmp_homogeneous(base_paddr, PGSIZE)
-      || smmpt_check(base_paddr, PGSIZE, type, mode) != smmpt_status_t::OFF
+      || active_mmpt(mode)
       || (proc && proc->get_log_commits_enabled()))
     return entry;
 
@@ -565,104 +566,121 @@ bool mmu_t::spmp_ok(reg_t addr, reg_t len, access_type type, reg_t mode)
   return true;
 }
 
-smmpt_status_t smmpt43_check(reg_t mmpt, reg_t addr, reg_t len, access_type type,
-                             reg_t mode, const smmpt43_mpte_loader_t& load_mpte)
+static reg_t mpt_access_mask(access_type type)
 {
-  if (mode == PRV_M)
-    return smmpt_status_t::OFF;
+  switch (type) {
+    case FETCH: return MPTE_XWR_X;
+    case LOAD: return MPTE_XWR_R;
+    case STORE: return MPTE_XWR_W;
+    default: abort();
+  }
+}
 
-  if (get_field(mmpt, MMPT_MODE) != MMPT_MODE_43)
+smmpt_status_t smmpt_check(reg_t mmpt, unsigned xlen, reg_t addr, reg_t len,
+                           reg_t required_xwr, const smmpt_mpte_loader_t& load_mpte)
+{
+  const bool rv32 = xlen == 32;
+  const reg_t mode = get_field(mmpt, rv32 ? MMPT32_MODE : MMPT_MODE);
+  if (mode == MMPT_MODE_OFF || mode > (rv32 ? MMPT_MODE_34 : MMPT_MODE_64))
     return smmpt_status_t::OFF;
-
   if (len == 0)
     return smmpt_status_t::PASS;
 
-  const reg_t max_smmpt43_paddr = (reg_t(1) << 43) - 1;
-  if ((addr | (addr + len - 1)) > max_smmpt43_paddr || addr + len - 1 < addr)
+  const int levels = rv32 ? 2 : mode + 2;
+  const unsigned entry_size = rv32 ? sizeof(uint32_t) : sizeof(uint64_t);
+  const unsigned tuple_bits = rv32 ? 3 : 4;
+  const unsigned index_bits = rv32 ? 10 : 9;
+  const unsigned root_index_bits = mode == MMPT_MODE_64 ? 12 : 9;
+  const unsigned range_offset_bits = PGSHIFT + tuple_bits;
+  const unsigned address_bits = range_offset_bits + (levels - 1) * index_bits + root_index_bits;
+  const reg_t max_address = ~reg_t(0) >> (64 - address_bits);
+  const reg_t end = addr + (len - 1);
+  if (end < addr || end > max_address)
     return smmpt_status_t::FAULT;
 
+  const reg_t root = (mmpt & (rv32 ? MMPT32_PPN : MMPT_PPN)) << PGSHIFT;
+  const reg_t nonleaf_reserved = rv32 ? MPTE32_NONLEAF_RSVD : MPTE_NONLEAF_RSVD;
+  const reg_t leaf_reserved = rv32 ? MPTE32_LEAF_RSVD : MPTE_LEAF_RSVD;
   const reg_t first_page = addr & -PGSIZE;
-  const reg_t last_page = (addr + len - 1) & -PGSIZE;
+  const reg_t last_page = end & -PGSIZE;
   for (reg_t page = first_page;; page += PGSIZE) {
-    reg_t base = (mmpt & MMPT_PPN) << PGSHIFT;
-    bool pass = false;
-    for (int level = 2; level >= 0; --level) {
-      reg_t idx = (page >> (16 + level * 9)) & 0x1ff;
-      reg_t mpte_paddr = base + idx * sizeof(uint64_t);
-      reg_t mpte = 0;
-      if (!load_mpte(mpte_paddr, &mpte))
-        break;
-
-      if (!(mpte & MPTE_V) || (!(mpte & MPTE_L) && (mpte & MPTE_N)))
-        break;
+    reg_t base = root;
+    for (int level = levels - 1; level >= 0; --level) {
+      const unsigned index_shift = range_offset_bits + level * index_bits;
+      const unsigned width = level == levels - 1 ? root_index_bits : index_bits;
+      const reg_t idx = (page >> index_shift) & ((reg_t(1) << width) - 1);
+      reg_t mpte;
+      if (!load_mpte(base + idx * entry_size, entry_size, &mpte) || !(mpte & MPTE_V))
+        return smmpt_status_t::FAULT;
 
       if (!(mpte & MPTE_L)) {
-        if (mpte & MPTE_NONLEAF_RSVD)
-          break;
+        if ((mpte & nonleaf_reserved) || level == 0)
+          return smmpt_status_t::FAULT;
         base = (mpte >> MPTE_PPN_SHIFT) << PGSHIFT;
         continue;
       }
 
-      reg_t xwr;
+      reg_t tuples = mpte >> MPTE_XWR_SHIFT;
+      reg_t pi = 0;
       if (mpte & MPTE_N) {
-        const reg_t g = get_field(mpte, MPTE_NAPOT_G);
-        if ((mpte & MPTE_NAPOT_RSVD) || g != 4)
-          break;
-        xwr = (mpte >> MPTE_XWR_SHIFT) & MPTE_XWR_MASK;
+        const reg_t valid_g = rv32 ? 6 : 4;
+        if ((mpte & MPTE_NAPOT_RSVD) || get_field(mpte, MPTE_NAPOT_G) != valid_g)
+          return smmpt_status_t::FAULT;
+        tuples &= MPTE_XWR_MASK;
       } else {
-        if (mpte & MPTE_LEAF_RSVD)
-          break;
-        reg_t pi = level > 0 ? ((page >> (12 + (level - 1) * 9 + 5)) & 0xf)
-                             : ((page >> 12) & 0xf);
-        xwr = (mpte >> (MPTE_XWR_SHIFT + pi * 3)) & MPTE_XWR_MASK;
+        if (mpte & leaf_reserved)
+          return smmpt_status_t::FAULT;
+        const unsigned tuple_shift = level == 0 ? PGSHIFT : index_shift - tuple_bits;
+        pi = (page >> tuple_shift) & ((reg_t(1) << tuple_bits) - 1);
       }
 
-      if (xwr == MPTE_XWR_W || xwr == (MPTE_XWR_X | MPTE_XWR_W))
-        break;
-      switch (type) {
-        case FETCH: pass = xwr & MPTE_XWR_X; break;
-        case LOAD: pass = xwr & MPTE_XWR_R; break;
-        case STORE: pass = xwr & MPTE_XWR_W; break;
-        default: abort();
+      for (reg_t remaining = tuples; remaining; remaining >>= 3) {
+        if ((remaining & MPTE_XWR_W) && !(remaining & MPTE_XWR_R))
+          return smmpt_status_t::FAULT;
       }
+      const reg_t xwr = (tuples >> (pi * 3)) & MPTE_XWR_MASK;
+      if ((xwr & required_xwr) != required_xwr)
+        return smmpt_status_t::FAULT;
       break;
     }
 
-    if (!pass)
-      return smmpt_status_t::FAULT;
     if (page == last_page)
-      break;
+      return smmpt_status_t::PASS;
   }
-
-  return smmpt_status_t::PASS;
 }
 
-smmpt_status_t mmu_t::smmpt_check(reg_t addr, reg_t len, access_type type, reg_t mode)
+smmpt_status_t smmpt43_check(reg_t mmpt, reg_t addr, reg_t len, access_type type,
+                             reg_t mode, const smmpt43_mpte_loader_t& load_mpte)
 {
-  if (!proc || !proc->extension_enabled_const(EXT_SMMPT) || !proc->state.mmpt)
+  if (mode == PRV_M || get_field(mmpt, MMPT_MODE) != MMPT_MODE_43)
+    return smmpt_status_t::OFF;
+  return smmpt_check(mmpt, 64, addr, len, mpt_access_mask(type),
+                     [&load_mpte](reg_t paddr, size_t, reg_t* mpte) { return load_mpte(paddr, mpte); });
+}
+
+reg_t mmu_t::active_mmpt(reg_t effective_priv) const
+{
+  if (effective_priv == PRV_M || !proc || !proc->extension_enabled_const(EXT_SMMPT) || !proc->state.mmpt)
+    return 0;
+  return proc->state.mmpt->read();
+}
+
+smmpt_status_t mmu_t::smmpt_check(reg_t addr, reg_t len, access_type type, reg_t mode, bool ss_access)
+{
+  const reg_t mmpt = active_mmpt(mode);
+  if (!mmpt)
     return smmpt_status_t::OFF;
 
-  return smmpt43_check(proc->state.mmpt->read(), addr, len, type, mode,
-      [this](reg_t mpte_paddr, reg_t* mpte) {
-        return smmpt43_load_mpte(mpte_paddr, mpte);
+  const reg_t required_xwr = ss_access ? MPTE_XWR_R | MPTE_XWR_W : mpt_access_mask(type);
+  return ::smmpt_check(mmpt, proc->get_const_xlen(), addr, len, required_xwr,
+      [this](reg_t paddr, size_t size, reg_t* mpte) {
+        // MPTE reads use M-mode PMP checks and MBE, which is fixed to the target endianness.
+        if (!pmp_ok(paddr, size, LOAD, PRV_M, false))
+          return false;
+        if (size == sizeof(uint32_t))
+          return load_table_entry<uint32_t>(paddr, mpte);
+        return load_table_entry<uint64_t>(paddr, mpte);
       });
-}
-
-bool mmu_t::smmpt43_load_mpte(reg_t mpte_paddr, reg_t* mpte)
-{
-  if (!pmp_ok(mpte_paddr, sizeof(uint64_t), LOAD, PRV_M, false))
-    return false;
-
-  void* host_pte_addr = sim->addr_to_mem(mpte_paddr);
-  target_endian<uint64_t> target_mpte;
-  if (host_pte_addr) {
-    memcpy(&target_mpte, host_pte_addr, sizeof(target_mpte));
-  } else if (!mmio_load(mpte_paddr, sizeof(target_mpte), (uint8_t*)&target_mpte)) {
-    return false;
-  }
-
-  *mpte = from_target(target_mpte);
-  return true;
 }
 
 reg_t mmu_t::pmp_homogeneous(reg_t addr, reg_t len)

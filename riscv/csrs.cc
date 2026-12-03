@@ -520,12 +520,16 @@ mmpt_csr_t::mmpt_csr_t(processor_t* const proc, const reg_t addr):
 }
 
 bool mmpt_csr_t::unlogged_write(const reg_t val) noexcept {
-  reg_t mode = get_field(val, MMPT_MODE);
+  const bool rv32 = proc->get_const_xlen() == 32;
+  const reg_t mode_mask = rv32 ? MMPT32_MODE : MMPT_MODE;
+  const reg_t mode = get_field(val, mode_mask);
   reg_t newval = 0;
 
-  if (proc->get_xlen() == 64 && mode == MMPT_MODE_43) {
-    reg_t ppn_mask = MMPT_PPN & ((reg_t(1) << (proc->paddr_bits() - PGSHIFT)) - 1);
-    newval = (reg_t(MMPT_MODE_43) << 60) | (val & ppn_mask);
+  if (mode != MMPT_MODE_OFF && mode <= (rv32 ? MMPT_MODE_34 : MMPT_MODE_64)) {
+    reg_t ppn_mask = (rv32 ? MMPT32_PPN : MMPT_PPN) & ((reg_t(1) << (proc->paddr_bits() - PGSHIFT)) - 1);
+    if (!rv32 && mode == MMPT_MODE_64)
+      ppn_mask &= ~reg_t(7); // The Smmpt64 root table is aligned to 32 KiB.
+    newval = set_field(val & ppn_mask, mode_mask, mode);
   }
 
   if (newval != read())

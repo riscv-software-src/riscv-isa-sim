@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cstdio>
 #include <functional>
+#include <initializer_list>
 #include <iostream>
 #include <map>
 #include <string>
@@ -61,8 +62,8 @@ static reg_t mpte_addr(reg_t base, reg_t pa, int level)
 
 static unsigned tuple_index(reg_t pa, int level)
 {
-  return level > 0 ? ((pa >> (12 + (level - 1) * 9 + 5)) & 0xf)
-                   : ((pa >> 12) & 0xf);
+  // Above level zero, the tuple is selected by the high four bits of the next index.
+  return (pa >> (PGSHIFT + level * 9)) & 0xf;
 }
 
 class fixture_t {
@@ -107,14 +108,19 @@ class fake_sim_t : public simif_t {
 
   bool mmio_load(reg_t paddr, size_t len, uint8_t* bytes) override
   {
-    if (len != sizeof(uint64_t))
-      return false;
     auto it = mmio.find(paddr);
     if (it == mmio.end())
       return false;
 
-    target_endian<uint64_t> target = target_endian<uint64_t>::to_le(it->second);
-    std::memcpy(bytes, &target, sizeof(target));
+    if (len == sizeof(uint32_t)) {
+      auto target = target_endian<uint32_t>::to_le(it->second);
+      std::memcpy(bytes, &target, sizeof(target));
+    } else if (len == sizeof(uint64_t)) {
+      auto target = target_endian<uint64_t>::to_le(it->second);
+      std::memcpy(bytes, &target, sizeof(target));
+    } else {
+      return false;
+    }
     return true;
   }
 
@@ -262,6 +268,79 @@ static void test_napot()
   expect("napot reserved bit", f.check(test_pa, 8, LOAD) == smmpt_status_t::FAULT);
 }
 
+static void test_mode_layouts()
+{
+  const std::array<reg_t, 5> tables = {root, l1, l0, 0x500000, 0x600000};
+  const struct {
+    unsigned xlen;
+    reg_t mode;
+    unsigned address_bits;
+    reg_t pa;
+    std::initializer_list<reg_t> indices;
+    unsigned root_tuple;
+    unsigned leaf_tuple;
+    reg_t napot_g;
+  } cases[] = {
+    {32, MMPT_MODE_34, 34, (reg_t(0x1a5) << 25) | (0x37b << 15) | (7 << 12),
+     {0x1a5, 0x37b}, 6, 7, 6},
+    {64, MMPT_MODE_52, 52, (reg_t(0x157) << 43) | (reg_t(0x1ab) << 34) |
+                           (reg_t(0x118) << 25) | (0x1cd << 16) | (13 << 12),
+     {0x157, 0x1ab, 0x118, 0x1cd}, 13, 13, 4},
+    {64, MMPT_MODE_64, 64, (reg_t(0xf67) << 52) | (reg_t(0x1e3) << 43) |
+                           (reg_t(0x143) << 34) | (reg_t(0x165) << 25) | (0x1ab << 16) | (15 << 12),
+     {0xf67, 0x1e3, 0x143, 0x165, 0x1ab}, 15, 15, 4},
+  };
+
+  for (const auto& c : cases) {
+    const size_t entry_size = c.xlen == 32 ? 4 : 8;
+    const reg_t mode_mask = c.xlen == 32 ? MMPT32_MODE : MMPT_MODE;
+    const reg_t mmpt = set_field(root >> PGSHIFT, mode_mask, c.mode);
+    const reg_t root_entry = root + *c.indices.begin() * entry_size;
+    reg_t leaf_entry = 0;
+    std::unordered_map<reg_t, reg_t> entries;
+    size_t level = 0;
+    for (reg_t index : c.indices) {
+      leaf_entry = tables[level] + index * entry_size;
+      ++level;
+      if (level < c.indices.size())
+        entries[leaf_entry] = table_mpte(tables[level]);
+    }
+    auto loader = [&](reg_t paddr, size_t len, reg_t* mpte) {
+      expect("mode-specific MPTE access size", len == entry_size);
+      auto it = entries.find(paddr);
+      if (it == entries.end())
+        return false;
+      *mpte = it->second;
+      return true;
+    };
+    auto check = [&](reg_t xwr) {
+      return smmpt_check(mmpt, c.xlen, c.pa, 8, xwr, loader);
+    };
+
+    entries[leaf_entry] = leaf_mpte_tuple(c.leaf_tuple, MPTE_XWR_R | MPTE_XWR_W);
+    expect("mode-specific complete walk", check(MPTE_XWR_R) == smmpt_status_t::PASS);
+    expect("mode-specific write permission", check(MPTE_XWR_W) == smmpt_status_t::PASS);
+    expect("mode-specific execute denial", check(MPTE_XWR_X) == smmpt_status_t::FAULT);
+    entries[leaf_entry] = leaf_mpte_tuple(c.leaf_tuple - 1, MPTE_XWR_R);
+    expect("neighboring tuple does not grant access", check(MPTE_XWR_R) == smmpt_status_t::FAULT);
+    entries[leaf_entry] = table_mpte(root);
+    expect("last level requires a leaf", check(MPTE_XWR_R) == smmpt_status_t::FAULT);
+
+    entries[root_entry] = leaf_mpte_tuple(c.root_tuple, MPTE_XWR_X);
+    expect("mode-specific upper-level tuple", check(MPTE_XWR_X) == smmpt_status_t::PASS);
+    entries[root_entry] = napot_mpte(MPTE_XWR_X, c.napot_g);
+    expect("mode-specific NAPOT encoding", check(MPTE_XWR_X) == smmpt_status_t::PASS);
+    entries[root_entry] = napot_mpte(MPTE_XWR_X, c.napot_g - 1);
+    expect("mode-specific reserved NAPOT encoding", check(MPTE_XWR_X) == smmpt_status_t::FAULT);
+    entries[root_entry] = leaf_mpte_tuple(c.root_tuple, MPTE_XWR_X) | (reg_t(1) << 7);
+    expect("mode-specific reserved leaf bit", check(MPTE_XWR_X) == smmpt_status_t::FAULT);
+
+    const reg_t max_address = ~reg_t(0) >> (64 - c.address_bits);
+    expect("mode-specific range overflow",
+           smmpt_check(mmpt, c.xlen, max_address, 2, MPTE_XWR_R, loader) == smmpt_status_t::FAULT);
+  }
+}
+
 static void install_host_tables(fake_sim_t& sim, reg_t leaf = leaf_mpte(MPTE_XWR_R))
 {
   sim.write_host64(mpte_addr(root, test_pa, 2), table_mpte(l1));
@@ -275,14 +354,20 @@ static void install_mmio_root(fake_sim_t& sim)
   sim.write_mmio64(mpte_addr(mmio_root, test_pa, 2), table_mpte(l1));
 }
 
-static bool load_traps_with_cause(processor_t& proc, reg_t cause)
+template<typename Access>
+static bool traps_with_cause(Access access, reg_t cause, reg_t addr = test_pa)
 {
   try {
-    (void)proc.get_mmu()->load<uint64_t>(test_pa);
+    access();
     return false;
   } catch (trap_t& t) {
-    return t.cause() == cause;
+    return t.cause() == cause && t.get_tval() == addr;
   }
+}
+
+static bool load_traps_with_cause(processor_t& proc, reg_t cause)
+{
+  return traps_with_cause([&] { proc.get_mmu()->load<uint64_t>(test_pa); }, cause);
 }
 
 static void test_isa_and_csr()
@@ -291,6 +376,9 @@ static void test_isa_and_csr()
   isa_parser_t by_family("rv64i_smmpt", "MSU");
   expect("smmpt43 isa extension bit", by_mode.extension_enabled(EXT_SMMPT));
   expect("smmpt isa extension bit", by_family.extension_enabled(EXT_SMMPT));
+  expect("smmpt34 isa extension bit", isa_parser_t("rv32i_smmpt34", "MSU").extension_enabled(EXT_SMMPT));
+  expect("smmpt52 isa extension bit", isa_parser_t("rv64i_smmpt52", "MSU").extension_enabled(EXT_SMMPT));
+  expect("smmpt64 isa extension bit", isa_parser_t("rv64i_smmpt64", "MSU").extension_enabled(EXT_SMMPT));
 
   cfg_t cfg;
   cfg.isa = "rv64imac_smmpt43";
@@ -298,12 +386,20 @@ static void test_isa_and_csr()
   fake_sim_t sim(cfg);
   processor_t proc(cfg.isa, cfg.priv, &cfg, &sim, 0, false, stderr, std::cerr);
 
-  proc.put_csr(CSR_MMPT, (reg_t(2) << 60) | 0x12345);
+  proc.put_csr(CSR_MMPT, (reg_t(4) << 60) | 0x12345);
   expect("unsupported mmpt mode warl zero", proc.get_csr(CSR_MMPT) == 0);
 
   const reg_t ppn = 0x12345;
   proc.put_csr(CSR_MMPT, (reg_t(MMPT_MODE_43) << 60) | (_RISCV_ULL(0x3f) << 52) | ppn);
   expect("mmpt mode43 with zero sdid", proc.get_csr(CSR_MMPT) == ((reg_t(MMPT_MODE_43) << 60) | ppn));
+
+  const reg_t mode52 = set_field(ppn, MMPT_MODE, MMPT_MODE_52);
+  proc.put_csr(CSR_MMPT, mode52);
+  expect("mmpt mode52 retains 4 KiB alignment", proc.get_csr(CSR_MMPT) == mode52);
+
+  const reg_t mode64 = set_field(ppn, MMPT_MODE, MMPT_MODE_64);
+  proc.put_csr(CSR_MMPT, mode64);
+  expect("mmpt mode64 aligns root to 32 KiB", proc.get_csr(CSR_MMPT) == (mode64 & ~reg_t(7)));
 
   proc.put_csr(CSR_MMPT, 0);
   expect("mmpt bare clears ppn", proc.get_csr(CSR_MMPT) == 0);
@@ -328,6 +424,9 @@ static void test_live_mmu_integration()
 
   proc.get_state()->prv = PRV_M;
   expect("live mmu m-mode bypass", proc.get_mmu()->load<uint64_t>(test_pa) == test_value);
+  proc.put_csr(CSR_MSTATUS, set_field(reg_t(MSTATUS_MPRV), MSTATUS_MPP, PRV_S));
+  expect("MPRV applies MPT at the effective privilege", load_traps_with_cause(proc, CAUSE_LOAD_ACCESS));
+  proc.put_csr(CSR_MSTATUS, 0);
   proc.get_state()->prv = PRV_S;
 
   sim.write_host64(mpte_addr(l0, test_pa, 0), leaf_mpte(MPTE_XWR_R));
@@ -345,6 +444,121 @@ static void test_live_mmu_integration()
   expect("live mmu mpte pmp deny traps", load_traps_with_cause(proc, CAUSE_LOAD_ACCESS));
 }
 
+static void test_smmpt34_mmu()
+{
+  cfg_t cfg;
+  cfg.isa = "rv32imac_smmpt34";
+  cfg.priv = "MSU";
+  fake_sim_t sim(cfg);
+  processor_t proc(cfg.isa, cfg.priv, &cfg, &sim, 0, false, stderr, std::cerr);
+
+  proc.put_csr(CSR_MMPT, set_field(reg_t(1), MMPT32_MODE, 2));
+  expect("RV32 unsupported mmpt mode", proc.get_csr(CSR_MMPT) == 0);
+  const reg_t mmpt = set_field(reg_t(root >> PGSHIFT), MMPT32_MODE, MMPT_MODE_34);
+  proc.put_csr(CSR_MMPT, mmpt | (reg_t(0xff) << 22));
+  expect("RV32 mmpt clears reserved bits and SDID", proc.get_csr(CSR_MMPT) == mmpt);
+
+  const reg_t root_entry = root + (test_pa >> 25) * 4;
+  const reg_t leaf_entry = l0 + ((test_pa >> 15) & 0x3ff) * 4;
+  sim.write_mmio64(root_entry, table_mpte(l0));
+  sim.write_mmio64(leaf_entry, leaf_mpte_tuple((test_pa >> PGSHIFT) & 7, MPTE_XWR_R));
+  sim.write_host64(test_pa, test_value);
+  proc.set_privilege(PRV_S, false);
+  auto mmu = proc.get_mmu();
+  expect("RV32 load through 4-byte MPTEs", mmu->load<uint32_t>(test_pa) == uint32_t(test_value));
+
+  proc.put_csr(CSR_PMPADDR0, (root + PGSIZE) >> PMP_SHIFT);
+  proc.put_csr(CSR_PMPADDR1, ~reg_t(0));
+  proc.put_csr(CSR_PMPCFG0, (PMP_TOR | PMP_L) | ((PMP_R | PMP_W | PMP_X | PMP_NAPOT) << 8));
+  expect("RV32 MPTE PMP denial reports the original load",
+         traps_with_cause([&] { mmu->load<uint32_t>(test_pa); }, CAUSE_LOAD_ACCESS));
+}
+
+static void test_smmpt52_pte_accesses()
+{
+  cfg_t cfg;
+  cfg.isa = "rv64imach_smmpt52_svadu_zicfiss";
+  cfg.priv = "MSU";
+  fake_sim_t sim(cfg);
+  processor_t proc(cfg.isa, cfg.priv, &cfg, &sim, 0, false, stderr, std::cerr);
+
+  const reg_t sv39_root = 0x40000000;
+  const reg_t pte = PTE_V | PTE_R | PTE_W | PTE_X;
+  proc.set_max_vaddr_bits(39);
+  proc.put_csr(CSR_SATP, set_field(sv39_root >> PGSHIFT, SATP64_MODE, SATP_MODE_SV39));
+  proc.put_csr(CSR_MENVCFG, MENVCFG_ADUE | MENVCFG_SSE);
+  proc.put_csr(CSR_MMPT, set_field(reg_t(root >> PGSHIFT), MMPT_MODE, MMPT_MODE_52));
+  sim.write_host64(root, table_mpte(l1));
+  sim.write_host64(test_pa, test_value);
+  // The Sv39 root PTE maps the first GiB, while the page table is in the second GiB.
+  auto set_permissions = [&](reg_t data_xwr, reg_t pt_xwr, reg_t g_pt_xwr = 0) {
+    sim.write_host64(l1, leaf_mpte_tuple(0, data_xwr) | leaf_mpte_tuple(1, pt_xwr) | leaf_mpte_tuple(2, g_pt_xwr));
+    proc.get_mmu()->flush_tlb();
+  };
+  sim.write_host64(sv39_root, pte | PTE_A | PTE_D);
+  proc.set_privilege(PRV_S, false);
+  auto mmu = proc.get_mmu();
+
+  const reg_t rw = MPTE_XWR_R | MPTE_XWR_W;
+  const reg_t rwx = rw | MPTE_XWR_X;
+  set_permissions(rwx, MPTE_XWR_R);
+  expect("Smmpt52 permits implicit PTE reads", mmu->load<uint64_t>(test_pa) == test_value);
+
+  set_permissions(rwx, MPTE_XWR_X);
+  expect("PTE read denial reports an instruction access fault",
+         traps_with_cause([&] { mmu->load_insn(test_pa); }, CAUSE_FETCH_ACCESS));
+  expect("PTE read denial reports a store access fault",
+         traps_with_cause([&] { mmu->store<uint64_t>(test_pa, 0); }, CAUSE_STORE_ACCESS));
+
+  sim.write_host64(sv39_root, pte);
+  set_permissions(rwx, MPTE_XWR_R);
+  expect("PTE update denial reports a load access fault", load_traps_with_cause(proc, CAUSE_LOAD_ACCESS));
+  set_permissions(rwx, rw);
+  expect("Smmpt52 permits implicit PTE updates", mmu->load<uint64_t>(test_pa) == test_value);
+
+  sim.write_host64(sv39_root, PTE_V | PTE_W | PTE_A | PTE_D);
+  set_permissions(MPTE_XWR_R, MPTE_XWR_R);
+  expect("shadow-stack load requires write permission in the MPTE",
+         traps_with_cause([&] { mmu->ss_load<uint64_t>(test_pa); }, CAUSE_STORE_ACCESS));
+  set_permissions(rw, MPTE_XWR_R);
+  expect("shadow-stack load with read/write MPTE", mmu->ss_load<uint64_t>(test_pa) == test_value);
+
+  const reg_t gstage_root = 0x80000000;
+  const reg_t g_pte = pte | PTE_U | PTE_A | PTE_D;
+  sim.write_host64(gstage_root, g_pte);
+  sim.write_host64(gstage_root + 8, g_pte | ((sv39_root >> PGSHIFT) << PTE_PPN_SHIFT));
+  sim.write_host64(sv39_root, pte | PTE_A | PTE_D);
+  proc.put_csr(CSR_VSATP, set_field(sv39_root >> PGSHIFT, SATP64_MODE, SATP_MODE_SV39));
+  proc.put_csr(CSR_HGATP, set_field(gstage_root >> PGSHIFT, HGATP64_MODE, HGATP_MODE_SV39X4));
+  proc.put_csr(CSR_HSTATUS, HSTATUS_SPVP);
+
+  auto hlvx = [&] { return mmu->guest_load_x<uint16_t>(test_pa); };
+  set_permissions(MPTE_XWR_R, MPTE_XWR_R, MPTE_XWR_R);
+  expect("HLVX uses MPT read permission after two-stage translation", hlvx() == uint16_t(test_value));
+  set_permissions(MPTE_XWR_X, MPTE_XWR_R, MPTE_XWR_R);
+  expect("MPT execute permission does not allow HLVX", traps_with_cause(hlvx, CAUSE_LOAD_ACCESS));
+  set_permissions(MPTE_XWR_R, MPTE_XWR_X, MPTE_XWR_R);
+  expect("MPT protects the VS-stage PTE read", traps_with_cause(hlvx, CAUSE_LOAD_ACCESS));
+  set_permissions(MPTE_XWR_R, MPTE_XWR_R, MPTE_XWR_X);
+  expect("MPT protects the G-stage PTE read", traps_with_cause(hlvx, CAUSE_LOAD_ACCESS));
+}
+
+static void test_smmpt64_mmu()
+{
+  cfg_t cfg;
+  cfg.isa = "rv64imac_smmpt64";
+  cfg.priv = "MSU";
+  fake_sim_t sim(cfg);
+  processor_t proc(cfg.isa, cfg.priv, &cfg, &sim, 0, false, stderr, std::cerr);
+
+  const reg_t pa = (reg_t(10) << 52) | test_pa;
+  sim.write_host64(root + 10 * 8, leaf_mpte_tuple(0, MPTE_XWR_R));
+  sim.write_host64(pa, test_value);
+  proc.put_csr(CSR_MMPT, set_field((root >> PGSHIFT) | 7, MMPT_MODE, MMPT_MODE_64));
+  proc.set_privilege(PRV_S, false);
+  expect("Smmpt64 allows a physical address above bit 51", proc.get_mmu()->load<uint64_t>(pa) == test_value);
+}
+
 int main()
 {
   test_inactive_modes();
@@ -353,7 +567,11 @@ int main()
   test_bad_mptes();
   test_leaf_levels();
   test_napot();
+  test_mode_layouts();
   test_isa_and_csr();
   test_live_mmu_integration();
+  test_smmpt34_mmu();
+  test_smmpt52_pte_accesses();
+  test_smmpt64_mmu();
   return failures == 0 ? 0 : 1;
 }
