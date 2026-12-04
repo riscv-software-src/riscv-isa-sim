@@ -323,5 +323,5 @@ aplic_s_t* aplic_s_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base
   }
   return nullptr;
 }
-REGISTER_DEVICE(aplic_m, aplic_m_parse_from_fdt, aplic_m_generate_dts)
-REGISTER_DEVICE(aplic_s, aplic_s_parse_from_fdt, aplic_s_generate_dts)
+REGISTER_BUILTIN_DEVICE(aplic_m, aplic_m_parse_from_fdt, aplic_m_generate_dts)
+REGISTER_BUILTIN_DEVICE(aplic_s, aplic_s_parse_from_fdt, aplic_s_generate_dts)
