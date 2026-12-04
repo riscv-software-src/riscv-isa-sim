@@ -1507,8 +1507,6 @@ bool hpmcounter_csr_t::unlogged_write(const reg_t val) noexcept {
   return true;
 }
 
-// Count one event, unless mcountinhibit or (with Sscofpmf) the current privilege mode inhibits it.
-// With Sscofpmf, wrapping to zero sets mhpmevent.OF and, if OF was clear, raises LCOFI.
 void hpmcounter_csr_t::count_event() noexcept {
   const reg_t index = address - CSR_MHPMCOUNTER3 + FIRST_HPMCOUNTER;
   if (state->mcountinhibit->read() & (reg_t(1) << index))

@@ -22,9 +22,8 @@
 #define FIRST_HPMCOUNTER 3
 #define N_HPMCOUNTERS 29
 
-// The mhpmevent event field, and the events Spike counts
-#define MHPMEVENT_EVENT 0x00FFFFFFFFFFFFFFULL  // mhpmevent[55:0]
-#define HPM_EVENT_FENCE 1  // a FENCE instruction retires (not FENCE.TSO or PAUSE)
+#define MHPMEVENT_EVENT 0x00FFFFFFFFFFFFFFULL
+#define HPM_EVENT_SLT_X0 1
 
 class processor_t;
 class mmu_t;

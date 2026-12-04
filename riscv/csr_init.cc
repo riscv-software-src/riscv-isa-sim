@@ -87,7 +87,6 @@ void state_t::csr_init(processor_t* const proc, reg_t max_isa)
     const reg_t which_counter = CSR_HPMCOUNTER3 + i;
     const reg_t which_counterh = CSR_HPMCOUNTER3H + i;
     mevent[i] = std::make_shared<mevent_csr_t>(proc, which_mevent);
-    // Without Zihpm the counters are read-only zero
     csr_t_p mcounter;
     if (proc->extension_enabled_const(EXT_ZIHPM))
       mcounter = mhpmcounter[i] = std::make_shared<hpmcounter_csr_t>(proc, which_mcounter, mevent[i]);
