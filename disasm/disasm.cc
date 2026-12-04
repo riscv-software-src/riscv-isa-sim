@@ -1420,7 +1420,6 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_FRTYPE(fsgnjn_s);
     DEFINE_FRTYPE(fsgnjx_s);
     DEFINE_FR1TYPE(fcvt_s_d);
-    DEFINE_FR1TYPE(fcvt_s_q);
     DEFINE_XFTYPE(fcvt_s_w);
     DEFINE_XFTYPE(fcvt_s_wu);
     DEFINE_XFTYPE(fcvt_s_wu);
@@ -1465,7 +1464,6 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_FRTYPE(fsgnjn_d);
     DEFINE_FRTYPE(fsgnjx_d);
     DEFINE_FR1TYPE(fcvt_d_s);
-    DEFINE_FR1TYPE(fcvt_d_q);
     DEFINE_XFTYPE(fcvt_d_w);
     DEFINE_XFTYPE(fcvt_d_wu);
     DEFINE_XFTYPE(fcvt_d_wu);
@@ -1598,10 +1596,12 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   if (ext_enabled(EXT_ZFHMIN)) {
     DEFINE_FR1TYPE(fcvt_h_s);
     DEFINE_FR1TYPE(fcvt_h_d);
-    DEFINE_FR1TYPE(fcvt_h_q);
+    if (ext_enabled('Q'))
+      DEFINE_FR1TYPE(fcvt_h_q);
     DEFINE_FR1TYPE(fcvt_s_h);
     DEFINE_FR1TYPE(fcvt_d_h);
-    DEFINE_FR1TYPE(fcvt_q_h);
+    if (ext_enabled('Q'))
+      DEFINE_FR1TYPE(fcvt_q_h);
   }
 
   if (ext_enabled(EXT_INTERNAL_ZFH_MOVE)) {
@@ -1642,6 +1642,8 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_FRTYPE(fsgnj_q);
     DEFINE_FRTYPE(fsgnjn_q);
     DEFINE_FRTYPE(fsgnjx_q);
+    DEFINE_FR1TYPE(fcvt_s_q);
+    DEFINE_FR1TYPE(fcvt_d_q);
     DEFINE_FR1TYPE(fcvt_q_s);
     DEFINE_FR1TYPE(fcvt_q_d);
     DEFINE_XFTYPE(fcvt_q_l);
