@@ -1484,11 +1484,51 @@ mevent_csr_t::mevent_csr_t(processor_t* const proc, const reg_t addr):
 }
 
 bool mevent_csr_t::unlogged_write(const reg_t val) noexcept {
-  const reg_t mask = proc->extension_enabled(EXT_SSCOFPMF) ? MHPMEVENT_OF | MHPMEVENT_MINH
+  const reg_t mask = (proc->extension_enabled(EXT_SSCOFPMF) ? MHPMEVENT_OF | MHPMEVENT_MINH
     | (proc->extension_enabled_const('U') ? MHPMEVENT_UINH : 0)
     | (proc->extension_enabled_const('S') ? MHPMEVENT_SINH : 0)
-    | (proc->extension_enabled('H') ? MHPMEVENT_VUINH | MHPMEVENT_VSINH : 0) : 0;
+    | (proc->extension_enabled('H') ? MHPMEVENT_VUINH | MHPMEVENT_VSINH : 0) : 0)
+    | (proc->extension_enabled_const(EXT_ZIHPM) ? MHPMEVENT_EVENT : 0);
   return basic_csr_t::unlogged_write(val & mask);
+}
+
+hpmcounter_csr_t::hpmcounter_csr_t(processor_t* const proc, const reg_t addr, csr_t_p mevent):
+  csr_t(proc, addr),
+  val(0),
+  mevent(std::move(mevent)) {
+}
+
+reg_t hpmcounter_csr_t::read() const noexcept {
+  return val;
+}
+
+bool hpmcounter_csr_t::unlogged_write(const reg_t val) noexcept {
+  this->val = val;
+  return true;
+}
+
+void hpmcounter_csr_t::count_event() noexcept {
+  const reg_t index = address - CSR_MHPMCOUNTER3 + FIRST_HPMCOUNTER;
+  if (state->mcountinhibit->read() & (reg_t(1) << index))
+    return;
+
+  const reg_t event = mevent->read();
+  const bool sscofpmf = proc->extension_enabled(EXT_SSCOFPMF);
+  if (sscofpmf) {
+    reg_t inhibit = MHPMEVENT_MINH;
+    if (state->prv == PRV_S)
+      inhibit = state->v ? MHPMEVENT_VSINH : MHPMEVENT_SINH;
+    else if (state->prv == PRV_U)
+      inhibit = state->v ? MHPMEVENT_VUINH : MHPMEVENT_UINH;
+    if (event & inhibit)
+      return;
+  }
+
+  const bool overflow = ++val == 0;
+  if (overflow && sscofpmf && !(event & MHPMEVENT_OF)) {
+    mevent->write(event | MHPMEVENT_OF);
+    state->mip->backdoor_write_with_mask(MIP_LCOFIP, MIP_LCOFIP);
+  }
 }
 
 hypervisor_csr_t::hypervisor_csr_t(processor_t* const proc, const reg_t addr):

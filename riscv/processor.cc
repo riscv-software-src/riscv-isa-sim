@@ -294,6 +294,13 @@ reg_t processor_t::select_an_interrupt_with_default_priority(reg_t enabled_inter
   return enabled_interrupts;
 }
 
+void processor_t::count_hpm_event(reg_t event)
+{
+  for (reg_t i = 0; i < N_HPMCOUNTERS; ++i)
+    if (state.mhpmcounter[i] && (state.mevent[i]->read() & MHPMEVENT_EVENT) == event)
+      state.mhpmcounter[i]->count_event();
+}
+
 void processor_t::take_interrupt(reg_t pending_interrupts)
 {
   reg_t s_pending_interrupts = 0;

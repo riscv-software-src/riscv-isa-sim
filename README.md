@@ -85,6 +85,12 @@ Spike supports the following RISC-V ISA features:
   - Zilx extension, v0.1
   - Zimop extension, v1.0
 
+With Zihpm, mhpmcounter3-31 are writable and count the event selected by the
+event field of their mhpmevent CSR.  Spike implements one event, 1, which
+counts executions of `slt x0, x0, x0`.  This HINT is reserved for custom use, so
+it can instrument code running on Spike, and tests can use it to make a counter
+count and, with Sscofpmf, overflow.
+
 Versioning and APIs
 -------------------
 
