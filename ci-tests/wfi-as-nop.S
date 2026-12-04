@@ -1,8 +1,8 @@
 # See LICENSE for license details.
 
 .section .text.init
-.globl rvtest_entry_point
-rvtest_entry_point:
+.globl _start
+_start:
   # With no locally enabled interrupts, only --wfi-as-nop lets us continue.
   csrw mie, zero
   wfi
