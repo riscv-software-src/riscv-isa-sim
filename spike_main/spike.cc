@@ -113,7 +113,12 @@ static bool check_file_exists(const char *fileName)
 static std::ifstream::pos_type get_file_size(const char *filename)
 {
   std::ifstream in(filename, std::ios::ate | std::ios::binary);
-  return in.tellg();
+  std::streamoff size = in.tellg();
+  if (size < 0) {
+    fprintf(stderr, "can't determine the size of %s; is it a regular file?\n", filename);
+    exit(1);
+  }
+  return size;
 }
 
 static void read_file_bytes(const char *filename,size_t fileoff,
@@ -518,7 +523,8 @@ int main(int argc, char** argv)
     else
       kernel_offset = 0x400000;
     for (auto& m : mems) {
-      if (kernel_size && (kernel_offset + kernel_size) < m.second->size()) {
+      if (kernel_size && kernel_offset < m.second->size() &&
+          kernel_size < m.second->size() - kernel_offset) {
          read_file_bytes(kernel, 0, m.second, kernel_offset, kernel_size);
          break;
       }
@@ -528,7 +534,8 @@ int main(int argc, char** argv)
   if (initrd && check_file_exists(initrd)) {
     size_t initrd_size = get_file_size(initrd);
     for (auto& m : mems) {
-      if (initrd_size && (initrd_size + 0x1000) < m.second->size()) {
+      if (initrd_size && m.second->size() > 0x1000 &&
+          initrd_size < m.second->size() - 0x1000) {
          reg_t initrd_end = m.first + m.second->size() - 0x1000;
          reg_t initrd_start = initrd_end - initrd_size;
          cfg.initrd_bounds = std::make_pair(initrd_start, initrd_end);

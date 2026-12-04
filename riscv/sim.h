@@ -63,7 +63,6 @@ public:
   abstract_interrupt_controller_t* get_intctrl() const {
     if (aplic_s)
       return aplic_s.get();
-    assert(plic.get());
     return plic.get();
   }
   const cfg_t &get_cfg() const override { return *cfg; }
