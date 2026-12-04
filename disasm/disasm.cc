@@ -1973,17 +1973,17 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DISASM_OPIV_VXI_INSN(vmsne,     1, v);
     DISASM_OPIV_VX__INSN(vmsltu,    0);
     DISASM_OPIV_VX__INSN(vmslt,     1);
-    DISASM_OPIV_VXI_INSN(vmsleu,    0, v);
+    DISASM_OPIV_VXI_INSN(vmsleu,    1, v);
     DISASM_OPIV_VXI_INSN(vmsle,     1, v);
-    DISASM_OPIV__XI_INSN(vmsgtu,    0);
+    DISASM_OPIV__XI_INSN(vmsgtu,    1);
     DISASM_OPIV__XI_INSN(vmsgt,     1);
 
     //0b10_0000
-    DISASM_OPIV_VXI_INSN(vsaddu,    0, v);
+    DISASM_OPIV_VXI_INSN(vsaddu,    1, v);
     DISASM_OPIV_VXI_INSN(vsadd,     1, v);
     DISASM_OPIV_VX__INSN(vssubu,    0);
     DISASM_OPIV_VX__INSN(vssub,     1);
-    DISASM_OPIV_VXI_INSN(vsll,      1, v);
+    DISASM_OPIV_VXI_INSN(vsll,      0, v);
     DISASM_INSN("vmv1r.v", vmv1r_v, 0, {&vd, &vs2});
     DISASM_INSN("vmv2r.v", vmv2r_v, 0, {&vd, &vs2});
     DISASM_INSN("vmv4r.v", vmv4r_v, 0, {&vd, &vs2});
@@ -2258,8 +2258,8 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   }
 
   if (ext_enabled(EXT_ZVFBFWMA)) {
-    DEFINE_VECTOR_VV(vfwmaccbf16_vv);
-    DEFINE_VECTOR_VF(vfwmaccbf16_vf);
+    DEFINE_VECTOR_MULTIPLYADD_VV(vfwmaccbf16_vv);
+    DEFINE_VECTOR_MULTIPLYADD_VF(vfwmaccbf16_vf);
   }
 
   if (ext_enabled(EXT_ZMMUL)) {
