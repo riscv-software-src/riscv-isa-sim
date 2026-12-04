@@ -198,4 +198,4 @@ imsic_mmio_t* imsic_mmio_parse_from_fdt(const void* fdt UNUSED, const sim_t* sim
   return nullptr;
 }
 
-REGISTER_DEVICE(imsic_mmio, imsic_mmio_parse_from_fdt, imsic_mmio_generate_dts)
+REGISTER_BUILTIN_DEVICE(imsic_mmio, imsic_mmio_parse_from_fdt, imsic_mmio_generate_dts)
