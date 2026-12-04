@@ -164,7 +164,10 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
     dtb = dts_to_dtb(dts);
   }
 
-  int fdt_code = fdt_check_header(dtb.c_str());
+  // fdt_check_header() cannot see the buffer length, so check that the whole blob is present
+  int fdt_code = dtb.size() < sizeof(struct fdt_header) ? -FDT_ERR_TRUNCATED : fdt_check_header(dtb.c_str());
+  if (!fdt_code && fdt_totalsize(dtb.c_str()) > dtb.size())
+    fdt_code = -FDT_ERR_TRUNCATED;
   if (fdt_code) {
     std::cerr << "Failed to read DTB from ";
     if (!dtb_file) {
