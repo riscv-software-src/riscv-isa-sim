@@ -318,9 +318,19 @@ public:
   bool supports_impl(uint8_t impl) const {
     return impl_table[impl];
   }
-  reg_t pc_alignment_mask() {
-    const int ialign = extension_enabled(EXT_ZCA) ? 16 : 32;
-    return ~(reg_t)(ialign == 16 ? 0 : 2);
+  unsigned ilen() const {
+    return ibytes * 8;
+  }
+  unsigned ialign() const {
+    return extension_enabled(EXT_ZCA) ? 16 : 32;
+  }
+  unsigned insn_length(insn_bits_t b) const {
+    const auto length_a16 = INSN_LENGTH(b);
+    const auto length = length_a16 + (ialign() == 32 ? (length_a16 & 2) : 0);
+    return std::min(ibytes, length);
+  }
+  reg_t pc_alignment_mask() const {
+    return ~(reg_t)(ialign() == 16 ? 0 : 2);
   }
   void set_vxsat() {
     state.vxsat->write(1);
@@ -386,6 +396,7 @@ private:
   state_t state;
   uint32_t id;
   unsigned xlen;
+  unsigned ibytes;
   unsigned max_vaddr_bits;
   bool histogram_enabled;
   bool log_commits_enabled;

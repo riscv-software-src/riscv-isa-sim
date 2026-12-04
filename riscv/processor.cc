@@ -688,10 +688,7 @@ const insn_desc_t insn_desc_t::illegal_instruction = {
 
 reg_t illegal_instruction(processor_t UNUSED *p, insn_t insn, reg_t UNUSED pc)
 {
-  // The illegal instruction can be longer than ILEN bits, where the tval will
-  // contain the first ILEN bits of the faulting instruction. We hard-code the
-  // ILEN to 32 bits since all official instructions have at most 32 bits.
-  throw trap_illegal_instruction(insn.bits() & 0xffffffffULL);
+  throw trap_illegal_instruction(insn.bits());
 }
 
 reg_t processor_t::throw_instruction_address_misaligned(reg_t pc)
@@ -720,13 +717,16 @@ void processor_t::register_insn(insn_desc_t desc, std::vector<insn_desc_t>& pool
 void processor_t::build_opcode_map()
 {
   bool rve = extension_enabled('E');
-  bool zca = extension_enabled(EXT_ZCA);
   const size_t N = std::size(opcode_map);
+
+  ibytes = 4;
 
   auto build_one = [&](const insn_desc_t& desc) {
     auto func = desc.func(xlen, rve, log_commits_enabled);
-    if (!zca && insn_length(desc.match) % 4)
+    if (INSN_LENGTH(desc.match) % (ialign() / 8))
       func = &::illegal_instruction;
+    else
+      ibytes = std::max(ibytes, INSN_LENGTH(desc.match));
 
     auto stride = std::min(N, size_t(1) << ctz(~desc.mask));
     for (size_t i = desc.match & (stride - 1); i < N; i += stride) {
