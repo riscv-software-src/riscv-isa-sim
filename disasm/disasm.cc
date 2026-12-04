@@ -1277,6 +1277,8 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   DEFINE_NOARG(ebreak);
   DEFINE_NOARG(mret);
   DEFINE_NOARG(dret);
+  if (ext_enabled(EXT_SMRNMI))
+    DEFINE_NOARG(mnret);
   DEFINE_NOARG(wfi);
   add_insn(new disasm_insn_t("fence", match_fence, mask_fence, {&iorw}));
   DEFINE_NOARG(fence_i);
@@ -1349,7 +1351,10 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_RTYPE(xnor);
     DEFINE_R1TYPE(sext_b);
     DEFINE_R1TYPE(sext_h);
-    DEFINE_R1TYPE(rev8);
+    if (xlen_eq(64))
+      DEFINE_R1TYPE(rev8);
+    if (xlen_eq(32))
+      add_insn(new disasm_insn_t("rev8", match_rev8_rv32, mask_rev8_rv32, {&xrd, &xrs1}));
     DEFINE_R1TYPE(orc_b);
     add_insn(new disasm_insn_t("zext.h", (isa->get_max_xlen() == 32 ? match_pack : match_packw), mask_pack | mask_rs2, {&xrd, &xrs1}));
     if (xlen_eq(64)) {
@@ -1381,12 +1386,24 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
 
   if (ext_enabled(EXT_ZBKB)) {
     DEFINE_R1TYPE(brev8);
-    DEFINE_R1TYPE(rev8);
+    if (xlen_eq(64))
+      DEFINE_R1TYPE(rev8);
+    if (xlen_eq(32))
+      add_insn(new disasm_insn_t("rev8", match_rev8_rv32, mask_rev8_rv32, {&xrd, &xrs1}));
     DEFINE_RTYPE(pack);
     DEFINE_RTYPE(packh);
     if (xlen_eq(64)) {
       DEFINE_RTYPE(packw);
     }
+    if (xlen_eq(32)) {
+      DEFINE_R1TYPE(zip);
+      DEFINE_R1TYPE(unzip);
+    }
+  }
+
+  if (ext_enabled(EXT_ZBKX)) {
+    DEFINE_RTYPE(xperm4);
+    DEFINE_RTYPE(xperm8);
   }
 
   if (ext_enabled(EXT_SVINVAL)) {
