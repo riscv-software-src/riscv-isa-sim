@@ -681,10 +681,7 @@ const insn_desc_t insn_desc_t::illegal_instruction = {
 
 reg_t illegal_instruction(processor_t UNUSED *p, insn_t insn, reg_t UNUSED pc)
 {
-  // The illegal instruction can be longer than ILEN bits, where the tval will
-  // contain the first ILEN bits of the faulting instruction. We hard-code the
-  // ILEN to 32 bits since all official instructions have at most 32 bits.
-  throw trap_illegal_instruction(insn.bits() & 0xffffffffULL);
+  throw trap_illegal_instruction(insn.bits());
 }
 
 reg_t processor_t::throw_instruction_address_misaligned(reg_t pc)
