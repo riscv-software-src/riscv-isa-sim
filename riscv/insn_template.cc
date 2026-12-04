@@ -7,7 +7,7 @@
 
 #define PROLOGUE \
   reg_t npc = sext_xlen(pc + INSN_LENGTH(OPCODE, true)); \
-  if (!p->extension_enabled(EXT_ZCA)) assume(INSN_LENGTH(OPCODE, true) % 4 == 0)
+  if (p->ialign() == 32) assume(INSN_LENGTH(OPCODE, true) % 4 == 0)
 
 #define EPILOGUE \
   trace_opcode(p, OPCODE, insn); \
