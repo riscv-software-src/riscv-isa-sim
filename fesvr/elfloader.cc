@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <cerrno>
 
-static void validate_offset(size_t size, uint64_t offset, uint64_t len, const char* what)
+static void validate_offset(size_t size, reg_t offset, reg_t len, const char* what)
 {
   if (offset > size || len > size - offset)
     throw std::invalid_argument(std::string("Specified ELF has an invalid ") + what);
