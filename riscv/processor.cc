@@ -716,10 +716,10 @@ void processor_t::build_opcode_map()
 
   auto build_one = [&](const insn_desc_t& desc) {
     auto func = desc.func(xlen, rve, log_commits_enabled);
-    if (INSN_LENGTH(desc.match, true) % (ialign() / 8))
+    if (INSN_LENGTH(desc.match) % (ialign() / 8))
       func = &::illegal_instruction;
     else
-      ibytes = std::max(ibytes, INSN_LENGTH(desc.match, true));
+      ibytes = std::max(ibytes, INSN_LENGTH(desc.match));
 
     auto stride = std::min(N, size_t(1) << ctz(~desc.mask));
     for (size_t i = desc.match & (stride - 1); i < N; i += stride) {

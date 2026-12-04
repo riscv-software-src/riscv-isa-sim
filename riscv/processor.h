@@ -320,7 +320,9 @@ public:
     return extension_enabled(EXT_ZCA) ? 16 : 32;
   }
   unsigned insn_length(insn_bits_t b) const {
-    return std::min(ibytes, INSN_LENGTH(b, ialign() == 16));
+    const auto length_a16 = INSN_LENGTH(b);
+    const auto length = length_a16 + (ialign() == 32 ? (length_a16 & 2) : 0);
+    return std::min(ibytes, length);
   }
   reg_t pc_alignment_mask() const {
     return ~(reg_t)(ialign() == 16 ? 0 : 2);

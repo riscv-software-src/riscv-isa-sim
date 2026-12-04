@@ -58,10 +58,10 @@ const int NCSR = 4096;
 #define FSR_NXA  (FPEXC_NX << FSR_AEXC_SHIFT)
 #define FSR_AEXC (FSR_NVA | FSR_OFA | FSR_UFA | FSR_DZA | FSR_NXA)
 
-#define INSN_LENGTH(x, zca) \
-  ((zca) && ((x) & 0x03) < 0x03 ? 2U : \
+#define INSN_LENGTH(x) \
+  (((x) & 0x03) < 0x03 ? 2U : \
    ((x) & 0x1f) < 0x1f ? 4U : \
-   (zca) && ((insn_bits_t(x) >> 32) & 0x03) < 0x03 ? 6U : \
+   ((insn_bits_t(x) >> 32) & 0x03) < 0x03 ? 6U : \
    8U)
 #define MAX_INSN_LENGTH 8
 #define PC_ALIGN 2

@@ -6,8 +6,8 @@
 #define DECODE_MACRO_USAGE_LOGGED 0
 
 #define PROLOGUE \
-  reg_t npc = sext_xlen(pc + INSN_LENGTH(OPCODE, true)); \
-  if (p->ialign() == 32) assume(INSN_LENGTH(OPCODE, true) % 4 == 0)
+  reg_t npc = sext_xlen(pc + INSN_LENGTH(OPCODE)); \
+  if (p->ialign() == 32) assume(INSN_LENGTH(OPCODE) % 4 == 0)
 
 #define EPILOGUE \
   trace_opcode(p, OPCODE, insn); \
