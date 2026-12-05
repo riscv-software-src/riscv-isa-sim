@@ -73,6 +73,8 @@ struct xlate_flags_t {
   const bool clean_inval : 1 {false};
   const bool access_fault : 1 {false};
   const bool require_alignment : 1 {false};
+  // the read of an AMO, which the IOPMP checks as an AMO
+  const bool amo : 1 {false};
 
   bool is_special_access() const {
     return forced_virt || hlvx || lr || ss_access || clean_inval || access_fault || require_alignment;
@@ -205,7 +207,7 @@ public:
   T amo(reg_t addr, op f) {
     convert_load_traps_to_store_traps({
       store_slow_path(addr, sizeof(T), nullptr, {.require_alignment=enforce_amo_alignment(addr, sizeof(T))}, false);
-      auto lhs = load<T>(addr);
+      auto lhs = load<T>(addr, {.amo=true});
       store<T>(addr, f(lhs));
       return lhs;
     })
@@ -216,7 +218,7 @@ public:
   T ssamoswap(reg_t addr, reg_t value) {
     convert_load_traps_to_store_traps({
       store_slow_path(addr, sizeof(T), nullptr, {.ss_access=true, .require_alignment=true}, false);
-      auto data = load<T>(addr, {.ss_access=true});
+      auto data = load<T>(addr, {.ss_access=true, .amo=true});
       store<T>(addr, value, {.ss_access=true});
       return data;
     })
@@ -226,7 +228,7 @@ public:
   T amo_compare_and_swap(reg_t addr, T comp, T swap) {
     convert_load_traps_to_store_traps({
       store_slow_path(addr, sizeof(T), nullptr, {.require_alignment=enforce_amo_alignment(addr, sizeof(T))}, false);
-      auto lhs = load<T>(addr);
+      auto lhs = load<T>(addr, {.amo=true});
       if (lhs == comp)
         store<T>(addr, swap);
       return lhs;
@@ -240,7 +242,7 @@ public:
     check_triggers(triggers::OPERATION_STORE, transformed_addr & ~(blocksz - 1),
       access_info.effective_virt, blocksz);
 
-    reg_t paddr = translate(access_info, 1) - (transformed_addr & (blocksz - 1));
+    reg_t paddr = translate(access_info, 1, false) - (transformed_addr & (blocksz - 1));
     if (auto host_addr = sim->addr_to_mem(paddr)) {
       if (tracer.interested_in_range(paddr, paddr + blocksz, STORE))
         tracer.trace(paddr, blocksz, STORE);
@@ -257,7 +259,7 @@ public:
     check_triggers(triggers::OPERATION_STORE, transformed_addr & ~(blocksz - 1),
       access_info.effective_virt, blocksz);
     convert_load_traps_to_store_traps({
-      const reg_t paddr = translate(access_info, 1) - (transformed_addr & (blocksz - 1));
+      const reg_t paddr = translate(access_info, 1, false) - (transformed_addr & (blocksz - 1));
       if (sim->reservable(paddr)) {
         if (tracer.interested_in_range(paddr, paddr + blocksz, LOAD))
           tracer.clean_invalidate(paddr, blocksz, clean, inval);
@@ -281,7 +283,7 @@ public:
 
     auto [tlb_hit, _, paddr] = access_tlb(tlb_store, vaddr);
     if (!tlb_hit)
-      paddr = translate(generate_access_info(vaddr, STORE, {}), size);
+      paddr = translate(generate_access_info(vaddr, STORE, {}), size, false);  // the store checks the IOPMP
 
     if (sim->reservable(paddr))
       // Checked reservation set subsumes paddr
@@ -465,7 +467,7 @@ private:
 
   bool svukte_qualified(mem_access_info_t access_info);
   bool svukte_fault(reg_t addr, mem_access_info_t access_info);
-  reg_t translate(mem_access_info_t access_info, reg_t len);
+  reg_t translate(mem_access_info_t access_info, reg_t len, bool check_iopmp = true);
 
   reg_t pte_load(reg_t pte_paddr, reg_t addr, bool virt, access_type trap_type, size_t ptesize) {
     if (ptesize == 4)
@@ -485,7 +487,8 @@ private:
   {
     const size_t ptesize = sizeof(T);
 
-    if (!pmp_ok(pte_paddr, ptesize, LOAD, PRV_S, false))
+    if (!pmp_ok(pte_paddr, ptesize, LOAD, PRV_S, false)
+        || !sim->iopmp_ok(proc, pte_paddr, ptesize, LOAD, false))
       throw_access_exception(virt, addr, trap_type);
 
     void* host_pte_addr = sim->addr_to_mem(pte_paddr);
@@ -503,7 +506,8 @@ private:
   {
     const size_t ptesize = sizeof(T);
 
-    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false))
+    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false)
+        || !sim->iopmp_ok(proc, pte_paddr, ptesize, STORE, false))
       throw_access_exception(virt, addr, trap_type);
 
     void* host_pte_addr = sim->addr_to_mem(pte_paddr);

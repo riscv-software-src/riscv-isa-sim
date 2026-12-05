@@ -264,9 +264,14 @@ std::string aplic_m_generate_dts(const sim_t* sim, const std::vector<std::string
   std::stringstream s;
   if (isa.extension_enabled(EXT_SMAIA)) {
     s << std::hex
-      << "    APLIC_M: aplic@" << APLIC_M_BASE << " {\n"
-         "      riscv,delegate = <&APLIC_S 0x01 0x35>;\n"
-         "      riscv,children = <&APLIC_S>;\n"
+      << "    APLIC_M: aplic@" << APLIC_M_BASE << " {\n";
+    // the IOPMP interrupt stays in the M-level domain
+    if (cfg.iopmp)
+      s << "      riscv,delegate = <&APLIC_S 0x1 0x" << (IOPMP_INTERRUPT_ID - 1)
+        << " &APLIC_S 0x" << (IOPMP_INTERRUPT_ID + 1) << " 0x35>;\n";
+    else
+      s << "      riscv,delegate = <&APLIC_S 0x01 0x35>;\n";
+    s << "      riscv,children = <&APLIC_S>;\n"
          "      riscv,num-sources = <0x35>;\n"
          "      reg = <0x00 0x" << APLIC_M_BASE << " 0x00 0x" << APLIC_SIZE << ">;\n"
          "      msi-parent = <&IMSIC_M>;\n"

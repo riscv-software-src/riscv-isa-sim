@@ -87,7 +87,7 @@ void mmu_t::flush_tlb()
   }
 }
 
-reg_t mmu_t::translate(mem_access_info_t access_info, reg_t len)
+reg_t mmu_t::translate(mem_access_info_t access_info, reg_t len, bool check_iopmp)
 {
   reg_t addr = access_info.transformed_vaddr;
   access_type type = access_info.type;
@@ -105,6 +105,8 @@ reg_t mmu_t::translate(mem_access_info_t access_info, reg_t len)
       throw_page_fault_exception(virt, addr, type);
   }
   if (!pmp_ok(paddr, len, access_info.flags.ss_access ? STORE : type, mode, access_info.flags.hlvx))
+    throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
+  if (check_iopmp && !sim->iopmp_ok(proc, paddr, len, type, access_info.flags.amo))
     throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
   return paddr;
 }
@@ -469,6 +471,7 @@ tlb_entry_t mmu_t::refill_tlb(reg_t vaddr, reg_t paddr, char* host_addr, access_
 
   if (in_mprv()
       || !pmp_homogeneous(base_paddr, PGSIZE)
+      || !sim->iopmp_homogeneous(proc, base_paddr, PGSIZE)
       || (proc && proc->get_log_commits_enabled()))
     return entry;
 
