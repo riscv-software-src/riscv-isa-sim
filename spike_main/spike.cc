@@ -534,9 +534,9 @@ int main(int argc, char** argv)
   if (initrd && check_file_exists(initrd)) {
     size_t initrd_size = get_file_size(initrd);
     for (auto& m : mems) {
-      if (initrd_size && m.second->size() > 0x1000 &&
-          initrd_size < m.second->size() - 0x1000) {
-         reg_t initrd_end = m.first + m.second->size() - 0x1000;
+      if (initrd_size && m.second->size() > PGSIZE &&
+          initrd_size < m.second->size() - PGSIZE) {
+         reg_t initrd_end = m.first + m.second->size() - PGSIZE;
          reg_t initrd_start = initrd_end - initrd_size;
          cfg.initrd_bounds = std::make_pair(initrd_start, initrd_end);
          read_file_bytes(initrd, 0, m.second, initrd_start - m.first, initrd_size);

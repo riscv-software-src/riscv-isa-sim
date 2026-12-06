@@ -527,10 +527,10 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
 
   processor_t *p = get_core(args[0]);
   if (p->extension_enabled(EXT_ZFINX)) {
-    int r = std::find(xpr_name, xpr_name + NXPR, args[1]) - xpr_name;
+    size_t r = std::find(xpr_name, xpr_name + NXPR, args[1]) - xpr_name;
     if (r == NXPR)
       r = atoi(args[1].c_str());
-    if (r < 0 || r >= NXPR)
+    if (r >= NXPR)
       throw trap_interactive();
     if ((p->get_xlen() == 32) && (size == 64)) {
       if (r % 2 != 0)
@@ -540,10 +540,10 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
       return {p->get_state()->XPR[r] | ~(((uint64_t)-1) >> (64 - size)) ,(uint64_t)-1};
     }
   } else {
-    int r = std::find(fpr_name, fpr_name + NFPR, args[1]) - fpr_name;
+    size_t r = std::find(fpr_name, fpr_name + NFPR, args[1]) - fpr_name;
     if (r == NFPR)
       r = atoi(args[1].c_str());
-    if (r < 0 || r >= NFPR)
+    if (r >= NFPR)
       throw trap_interactive();
     return p->get_state()->FPR[r];
   }
