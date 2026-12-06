@@ -32,8 +32,10 @@ $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
   -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
   -Wl,--section-start=.tohost=0x81000000 -o seip-rmw $CI/seip-rmw.S
 $HOST-gcc -static -O2 -march=rv64gcv -o vector-sum $CI/vector-sum.c
-$HOST-gcc -nostdlib -static -march=rv64i_zicsr -mabi=lp64 \
-  -T "$ROOT/arch_test_target/spike/link.ld" -Wl,--build-id=none -o wfi-as-nop "$CI/wfi-as-nop.S"
+$HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
+  -march=rv64i_zicsr -mabi=lp64 -Wl,-n,--build-id=none \
+  -Wl,-Ttext=0x80000000,--section-start=.tohost=0x81000000 \
+  -o wfi-as-nop "$CI/wfi-as-nop.S"
 # reservation-set size tests: the same source is built once per expected
 # RSSIZE and run with the matching ZaNrs extension
 for n in 8 16 64 128 512; do
@@ -56,6 +58,11 @@ for xlen in 32 64; do
     -o execute-trigger-icache-rv$xlen "$CI/execute-trigger-icache.S"
 done
 
+$HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie -ffreestanding \
+  -mcmodel=medany -O2 -march=rv64gcv -mabi=lp64d \
+  -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
+  -Wl,--section-start=.tohost=0x81000000 -o zvfofp8min $CI/zvfofp8min.c
+
 # run snippy-based tests
 wget -nv https://github.com/syntacore/snippy/releases/download/snippy-2.1/snippy-x86_64-linux.tar.xz
 tar xf snippy-x86_64-linux.tar.xz
@@ -71,6 +78,7 @@ g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-customext.cc -lriscv -
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/custom-csr.cc -lriscv -o test-custom-csr
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-dcsr-cause.cc -lriscv -o test-dcsr-cause
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-debug-wfi.cc -lriscv -o test-debug-wfi
+g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-debug-module.cc -lriscv -o test-debug-module
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-resethaltreq-priority.cc -lriscv -o test-resethaltreq-priority
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-dret-pelp.cc -lriscv -o test-dret-pelp
 
@@ -92,6 +100,7 @@ for xlen in 32 64; do
   $INSTALL/bin/spike --isa=rv${xlen}gc execute-trigger-icache-rv$xlen
   $INSTALL/bin/spike --isa=rv${xlen}gc --log-commits execute-trigger-icache-rv$xlen 2> /dev/null
 done
+time $INSTALL/bin/spike --isa=rv64gcv_zvfbfmin_zvfofp8min zvfofp8min
 bash $CI/test-mnret-double-trap $INSTALL/bin/spike $RUN/mnret-double-trap
 bash $CI/test-mcontrol6-napot-maskmax $INSTALL/bin/spike $RUN/mcontrol6-napot-maskmax
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-libriscv $BUILD/pk/pk hello | grep "Hello, world!  Pi is approximately 3.141588."
@@ -99,6 +108,7 @@ LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-customext $BUILD/pk/pk du
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-custom-csr $BUILD/pk/pk customcsr | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-dcsr-cause | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-debug-wfi | grep "Executed successfully"
+LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-debug-module | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-resethaltreq-priority | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-dret-pelp | grep "Executed successfully"
 
@@ -135,3 +145,13 @@ $INSTALL/bin/spike -d --debug-cmd=$CI/show-init-pc.cmd --disable-dtb --pc=0x1234
     | grep 0x0000000000001234 # custom PC value
 $INSTALL/bin/spike -d --debug-cmd=$CI/show-init-pc.cmd --disable-dtb --pcs=0:0x12345678 wfi-as-nop 2>&1 \
     | grep 0x0000000012345678 # custom PC value
+
+# Standalone Zvl must not enable vector instructions without V or Zve.
+$HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
+  -march=rv64i_zicsr -mabi=lp64 -Wl,-Ttext-segment=0x80000000 \
+  -Wl,--section-start=.tohost=0x80010000 -Wl,--build-id=none \
+  -Wl,-z,noexecstack -Wl,--no-relax -Wl,-e,_start \
+  -o "$RUN/zvl-standalone.elf" "$CI/zvl-standalone.S"
+bash "$CI/test-zvl-standalone" "$INSTALL/bin/spike" \
+  "$INSTALL/bin/spike-dasm" "$RUN/zvl-standalone.elf" \
+  "$RUN/zvl-standalone"

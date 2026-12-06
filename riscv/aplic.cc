@@ -299,7 +299,7 @@ std::string aplic_s_generate_dts(const sim_t* sim, const std::vector<std::string
 
 aplic_m_t* aplic_m_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base, const std::vector<std::string>& sargs UNUSED)
 {
-  reg_t aplic_m_base, aplic_s_base;
+  reg_t aplic_m_base = 0, aplic_s_base = 0;
   if (fdt_parse_aplic(fdt, &aplic_m_base, &aplic_s_base, "riscv,aplic") == 0) {
     if (aplic_m_base) {
       *base = aplic_m_base;
@@ -311,7 +311,7 @@ aplic_m_t* aplic_m_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base
 
 aplic_s_t* aplic_s_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base, const std::vector<std::string>& sargs UNUSED)
 {
-  reg_t aplic_m_base, aplic_s_base;
+  reg_t aplic_m_base = 0, aplic_s_base = 0;
   if (fdt_parse_aplic(fdt, &aplic_m_base, &aplic_s_base, "riscv,aplic") == 0) {
     if (aplic_s_base) {
       *base = aplic_s_base;
@@ -323,5 +323,5 @@ aplic_s_t* aplic_s_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base
   }
   return nullptr;
 }
-REGISTER_DEVICE(aplic_m, aplic_m_parse_from_fdt, aplic_m_generate_dts)
-REGISTER_DEVICE(aplic_s, aplic_s_parse_from_fdt, aplic_s_generate_dts)
+REGISTER_BUILTIN_DEVICE(aplic_m, aplic_m_parse_from_fdt, aplic_m_generate_dts)
+REGISTER_BUILTIN_DEVICE(aplic_s, aplic_s_parse_from_fdt, aplic_s_generate_dts)

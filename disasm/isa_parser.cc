@@ -143,7 +143,7 @@ static const extension_info_t extension_infos[] = {
   {"za128rs", 32 | 64, {EXT_ZA128RS}, {"zalrsc"}},
   {"za256rs", 32 | 64, {EXT_ZA256RS}, {"zalrsc"}},
   {"za512rs", 32 | 64, {EXT_ZA512RS}, {"zalrsc"}},
-  {"zama16b", 32 | 64, {EXT_ZAMA16B}},
+  {"zama16b", 32 | 64, {EXT_ZAMA16B}, {"zicclsm"}},
   {"zmmul", 32 | 64, {EXT_ZMMUL}},
   {"zba", 32 | 64, {EXT_ZBA}},
   {"zbb", 32 | 64, {EXT_ZBB}},
@@ -265,11 +265,11 @@ static const extension_info_t extension_infos[] = {
   {"ssqosid", 32 | 64, {EXT_SSQOSID}, {"s"}},
   {"zicfilp", 32 | 64, {EXT_ZICFILP}},
   {"zicfiss", 32 | 64, {EXT_ZICFISS}, {"zaamo", "zimop"}},
-  {"smmpm", 32 | 64, {EXT_SMMPM}},
-  {"smnpm", 32 | 64, {EXT_SMNPM}},
-  {"ssnpm", 32 | 64, {EXT_SSNPM}, {"s"}},
-  {"sspm", 32 | 64, {}, {"s"}},
-  {"supm", 32 | 64, {}, {"u"}},
+  {"smmpm", 64, {EXT_SMMPM}},
+  {"smnpm", 64, {EXT_SMNPM}},
+  {"ssnpm", 64, {EXT_SSNPM}, {"s"}},
+  {"sspm", 64, {}, {"s"}},
+  {"supm", 64, {}, {"u"}},
   {"ssdbltrp", 32 | 64, {EXT_SSDBLTRP}, {"s"}},
   {"smdbltrp", 32 | 64, {EXT_SMDBLTRP}},
   {"smaia", 32 | 64, {EXT_SMAIA, EXT_SSAIA, EXT_SMCSRIND, EXT_SSCSRIND}},
@@ -435,6 +435,9 @@ isa_parser_t::isa_parser_t(const char* str, const char *priv)
   }
 
   apply_extension_combinations(extension_table);
+  // Zvl sets a minimum VLEN but does not enable vector instructions.
+  if (elen == 0)
+    vlen = 0;
 
   if (extension_table[EXT_ZFBFMIN] || extension_table[EXT_ZFHMIN]) {
     extension_table[EXT_INTERNAL_ZFH_MOVE] = true;
@@ -468,6 +471,12 @@ isa_parser_t::isa_parser_t(const char* str, const char *priv)
 
   if (vlen > 4096) {
     bad_isa_string(str, "Spike does not support VLEN > 4096");
+  }
+
+  if (reg_t te = get_te(); te > vlen / 4) {
+    bad_isa_string(str, ("'Zvt" + std::to_string(te) + "t' requires VLEN >= " +
+                         std::to_string(4 * te) + ", but VLEN is " +
+                         std::to_string(vlen)).c_str());
   }
 
   std::string lowercase = strtolower(priv);

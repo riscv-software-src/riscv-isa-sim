@@ -16,7 +16,14 @@
 #include <cstdio>
 #include <vector>
 #include <map>
+#include <algorithm>
 #include <cerrno>
+
+static void validate_offset(size_t size, reg_t offset, reg_t len, const char* what)
+{
+  if (offset > size || len > size - offset)
+    throw std::invalid_argument(std::string("Specified ELF has an invalid ") + what);
+}
 
 std::map<std::string, uint64_t> load_elf(const char* fn, memif_t* memif, reg_t* entry,
                                          reg_t load_offset, unsigned required_xlen = 0)
@@ -51,42 +58,59 @@ std::map<std::string, uint64_t> load_elf(const char* fn, memif_t* memif, reg_t* 
   }
 
   std::vector<uint8_t> zeros;
+  const size_t zero_chunk = 1 << 20;
   std::map<std::string, uint64_t> symbols;
 
 #define LOAD_ELF(ehdr_t, phdr_t, shdr_t, sym_t, bswap)                         \
   do {                                                                         \
     ehdr_t* eh = (ehdr_t*)buf;                                                 \
+    validate_offset(size, bswap(eh->e_phoff),                                  \
+                    bswap(eh->e_phnum) * sizeof(phdr_t),                       \
+                    "program header table");                                   \
     phdr_t* ph = (phdr_t*)(buf + bswap(eh->e_phoff));                          \
     *entry = bswap(eh->e_entry) + load_offset;                                 \
-    assert(size >= bswap(eh->e_phoff) + bswap(eh->e_phnum) * sizeof(*ph));     \
     for (unsigned i = 0; i < bswap(eh->e_phnum); i++) {                        \
       if (bswap(ph[i].p_type) == PT_LOAD && bswap(ph[i].p_memsz)) {            \
         reg_t load_addr = bswap(ph[i].p_paddr) + load_offset;                  \
+        if (bswap(ph[i].p_memsz) < bswap(ph[i].p_filesz))                      \
+          throw std::invalid_argument("Specified ELF has a segment whose "     \
+                                      "p_memsz is less than its p_filesz");    \
         if (bswap(ph[i].p_filesz)) {                                           \
-          assert(size >= bswap(ph[i].p_offset) + bswap(ph[i].p_filesz));       \
+          validate_offset(size, bswap(ph[i].p_offset), bswap(ph[i].p_filesz),  \
+                          "segment offset or size");                           \
           memif->write(load_addr, bswap(ph[i].p_filesz),                       \
                        (uint8_t*)buf + bswap(ph[i].p_offset));                 \
         }                                                                      \
         if (size_t pad = bswap(ph[i].p_memsz) - bswap(ph[i].p_filesz)) {       \
-          zeros.resize(pad);                                                   \
-          memif->write(load_addr + bswap(ph[i].p_filesz), pad, zeros.data());  \
+          zeros.resize(std::min(pad, zero_chunk));                             \
+          reg_t pad_addr = load_addr + bswap(ph[i].p_filesz);                  \
+          for (size_t done = 0; done < pad; done += zeros.size())              \
+            memif->write(pad_addr + done, std::min(pad - done, zeros.size()),  \
+                         zeros.data());                                        \
         }                                                                      \
       }                                                                        \
     }                                                                          \
+    if (bswap(eh->e_shnum) == 0)                                               \
+      break;                                                                   \
+    validate_offset(size, bswap(eh->e_shoff),                                  \
+                    bswap(eh->e_shnum) * sizeof(shdr_t),                       \
+                    "section header table");                                   \
     shdr_t* sh = (shdr_t*)(buf + bswap(eh->e_shoff));                          \
-    assert(size >= bswap(eh->e_shoff) + bswap(eh->e_shnum) * sizeof(*sh));     \
     assert(bswap(eh->e_shstrndx) < bswap(eh->e_shnum));                        \
-    assert(size >= bswap(sh[bswap(eh->e_shstrndx)].sh_offset) +                \
-                       bswap(sh[bswap(eh->e_shstrndx)].sh_size));              \
+    validate_offset(size, bswap(sh[bswap(eh->e_shstrndx)].sh_offset),          \
+                    bswap(sh[bswap(eh->e_shstrndx)].sh_size),                  \
+                    "section name string table");                              \
     char* shstrtab = buf + bswap(sh[bswap(eh->e_shstrndx)].sh_offset);         \
     unsigned strtabidx = 0, symtabidx = 0;                                     \
     for (unsigned i = 0; i < bswap(eh->e_shnum); i++) {                        \
+      if (bswap(sh[i].sh_type) == SHT_NULL) continue;                          \
       unsigned max_len =                                                       \
           bswap(sh[bswap(eh->e_shstrndx)].sh_size) - bswap(sh[i].sh_name);     \
       assert(bswap(sh[i].sh_name) < bswap(sh[bswap(eh->e_shstrndx)].sh_size)); \
       assert(strnlen(shstrtab + bswap(sh[i].sh_name), max_len) < max_len);     \
       if (bswap(sh[i].sh_type) & SHT_NOBITS) continue;                         \
-      assert(size >= bswap(sh[i].sh_offset) + bswap(sh[i].sh_size));           \
+      validate_offset(size, bswap(sh[i].sh_offset), bswap(sh[i].sh_size),      \
+                      "section offset or size");                               \
       if (strcmp(shstrtab + bswap(sh[i].sh_name), ".strtab") == 0)             \
         strtabidx = i;                                                         \
       if (strcmp(shstrtab + bswap(sh[i].sh_name), ".symtab") == 0)             \

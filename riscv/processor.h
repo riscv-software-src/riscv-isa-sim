@@ -22,6 +22,9 @@
 #define FIRST_HPMCOUNTER 3
 #define N_HPMCOUNTERS 29
 
+#define MHPMEVENT_EVENT 0x00FFFFFFFFFFFFFFULL
+#define HPM_EVENT_SLT_X0 1
+
 class processor_t;
 class mmu_t;
 typedef reg_t (*insn_func_t)(processor_t*, insn_t, reg_t);
@@ -115,6 +118,7 @@ struct state_t
   csr_t_p mcounteren;
   csr_t_p mcountinhibit;
   csr_t_p mevent[N_HPMCOUNTERS];
+  hpmcounter_csr_t_p mhpmcounter[N_HPMCOUNTERS];  // null without Zihpm
   mnstatus_csr_t_p mnstatus;
   csr_t_p mnepc;
   csr_t_p mncause;
@@ -249,6 +253,7 @@ public:
   void enable_log_commits();
   bool get_log_commits_enabled() const { return log_commits_enabled; }
   void reset();
+  void count_hpm_event(reg_t event); // count event in each mhpmcounter that selects it
   void step(size_t n); // run for n cycles
   void put_csr(int which, reg_t val);
   uint32_t get_id() const { return id; }
@@ -314,9 +319,19 @@ public:
   bool supports_impl(uint8_t impl) const {
     return impl_table[impl];
   }
-  reg_t pc_alignment_mask() {
-    const int ialign = extension_enabled(EXT_ZCA) ? 16 : 32;
-    return ~(reg_t)(ialign == 16 ? 0 : 2);
+  unsigned ilen() const {
+    return ibytes * 8;
+  }
+  unsigned ialign() const {
+    return extension_enabled(EXT_ZCA) ? 16 : 32;
+  }
+  unsigned insn_length(insn_bits_t b) const {
+    const auto length_a16 = INSN_LENGTH(b);
+    const auto length = length_a16 + (ialign() == 32 ? (length_a16 & 2) : 0);
+    return std::min(ibytes, length);
+  }
+  reg_t pc_alignment_mask() const {
+    return ~(reg_t)(ialign() == 16 ? 0 : 2);
   }
   void set_vxsat() {
     state.vxsat->write(1);
@@ -382,6 +397,7 @@ private:
   state_t state;
   uint32_t id;
   unsigned xlen;
+  unsigned ibytes;
   unsigned max_vaddr_bits;
   bool histogram_enabled;
   bool log_commits_enabled;

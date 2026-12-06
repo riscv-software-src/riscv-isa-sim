@@ -164,7 +164,10 @@ sim_t::sim_t(const cfg_t *cfg, bool halted,
     dtb = dts_to_dtb(dts);
   }
 
-  int fdt_code = fdt_check_header(dtb.c_str());
+  // fdt_check_header() cannot see the buffer length, so check that the whole blob is present
+  int fdt_code = dtb.size() < sizeof(struct fdt_header) ? -FDT_ERR_TRUNCATED : fdt_check_header(dtb.c_str());
+  if (!fdt_code && fdt_totalsize(dtb.c_str()) > dtb.size())
+    fdt_code = -FDT_ERR_TRUNCATED;
   if (fdt_code) {
     std::cerr << "Failed to read DTB from ";
     if (!dtb_file) {
@@ -457,8 +460,8 @@ void sim_t::set_rom()
       0x0182b283u,                              // ld     t0,24(t0)
     0x28067,                                    // jr     t0
     0,
-    (uint32_t) (start_pc & 0xffffffff),
-    (uint32_t) (start_pc >> 32)
+    uint32_t(start_pc),
+    uint32_t(start_pc >> 32)
   };
   if (get_target_endianness() == endianness_big) {
     int i;

@@ -2345,9 +2345,11 @@ c_t generic_dot_product(const std::vector<a_t>& a, const std::vector<b_t>& b, c_
   const reg_t UNUSED tm = P.VU.tm, tn = P.VU.tn(), tk = P.VU.tk; \
   const reg_t sew = P.VU.vsew, widen = P.VU.widen; \
   const reg_t UNUSED tew = sew * widen; \
-  for (size_t m = 0; m < tm; m++) { \
-    for (size_t n = 0; n < tn; n++) { \
-      BODY; \
+  if (tk) { \
+    for (size_t m = 0; m < tm; m++) { \
+      for (size_t n = 0; n < tn; n++) { \
+        BODY; \
+      } \
     } \
   } \
   ZVT_END;

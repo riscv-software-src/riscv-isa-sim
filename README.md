@@ -35,7 +35,7 @@ Spike supports the following RISC-V ISA features:
   - Zmmul integer multiplication extension, v1.0
   - Zicbom, Zicbop, Zicboz cache-block maintenance extensions, v1.0
   - Conformance to both RVWMO and RVTSO (Spike is sequentially consistent)
-  - Machine, Supervisor, and User modes, v1.11
+  - Privileged Architecture v1.13 (Sm1p13 and Ss1p13)
   - Hypervisor extension, v1.0
   - Svnapot extension, v1.0
   - Svpbmt extension, v1.0
@@ -84,6 +84,12 @@ Spike supports the following RISC-V ISA features:
   - Zclsd extension, v1.0
   - Zilx extension, v0.1
   - Zimop extension, v1.0
+
+With Zihpm, mhpmcounter3-31 are writable and count the event selected by the
+event field of their mhpmevent CSR.  Spike implements one event, 1, which
+counts executions of `slt x0, x0, x0`.  This HINT is reserved for custom use, so
+it can instrument code running on Spike, and tests can use it to make a counter
+count and, with Sscofpmf, overflow.
 
 Versioning and APIs
 -------------------

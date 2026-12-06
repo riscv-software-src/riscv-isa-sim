@@ -94,17 +94,17 @@ htif_t::~htif_t()
 void htif_t::start()
 {
   if (!targs.empty()) {
-    if (targs[0] != "none") {
-      try {
+    try {
+      if (targs[0] != "none") {
         load_program();
-      } catch (const incompat_xlen & err) {
-        fprintf(stderr, "Error: cannot execute %d-bit program on RV%d hart\n", err.actual_xlen, err.expected_xlen);
-        exit(1);
+        reset();
+      } else {
+        auto empty_symbols = std::map<std::string, uint64_t>();
+        load_symbols(empty_symbols);
       }
-      reset();
-    } else {
-      auto empty_symbols = std::map<std::string, uint64_t>();
-      load_symbols(empty_symbols);
+    } catch (const incompat_xlen & err) {
+      fprintf(stderr, "Error: cannot execute %d-bit program on RV%d hart\n", err.actual_xlen, err.expected_xlen);
+      exit(1);
     }
   }
 }
@@ -190,12 +190,14 @@ void htif_t::load_symbols(std::map<std::string, uint64_t>& symbols)
   reg_t nop_entry;
   for (auto &s : symbol_elfs) {
     std::map<std::string, uint64_t> other_symbols = load_elf(s.c_str(), &nop_memif, &nop_entry,
-                                                             expected_xlen);
+                                                             0, expected_xlen);
     symbols.merge(other_symbols);
   }
 
   // detect torture tests so we can print the memory signature at the end
   if (symbols.count("begin_signature") && symbols.count("end_signature")) {
+    if (symbols["end_signature"] < symbols["begin_signature"])
+      throw std::invalid_argument("end_signature is below begin_signature");
     sig_addr = symbols["begin_signature"];
     sig_len = symbols["end_signature"] - sig_addr;
   }

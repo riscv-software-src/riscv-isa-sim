@@ -662,6 +662,21 @@ class mevent_csr_t: public basic_csr_t {
   bool unlogged_write(const reg_t val) noexcept override;
 };
 
+// mhpmcounter3-31 with Zihpm: a 64-bit counter of the event its mhpmevent selects
+class hpmcounter_csr_t: public csr_t {
+ public:
+  hpmcounter_csr_t(processor_t* const proc, const reg_t addr, csr_t_p mevent);
+  reg_t read() const noexcept override;
+  void count_event() noexcept;
+ protected:
+  bool unlogged_write(const reg_t val) noexcept override;
+ private:
+  reg_t val;
+  csr_t_p mevent;
+};
+
+typedef std::shared_ptr<hpmcounter_csr_t> hpmcounter_csr_t_p;
+
 // For machine-level CSRs that only exist with Hypervisor
 class hypervisor_csr_t: public basic_csr_t {
  public:
@@ -883,7 +898,7 @@ class scountovf_csr_t: public csr_t {
   bool unlogged_write(const reg_t val) noexcept override;
 };
 
-class jvt_csr_t: public basic_csr_t {
+class jvt_csr_t: public masked_csr_t {
  public:
   jvt_csr_t(processor_t* const proc, const reg_t addr, const reg_t init);
   void verify_permissions(insn_t insn, bool write) const override;

@@ -106,7 +106,7 @@ void state_t::reset(processor_t* const proc, reg_t max_isa)
 {
   pc = DEFAULT_RSTVEC;
   XPR.reset();
-  FPR.reset();
+  FPR.reset(freg(f32(-1)));
 
   prv = prev_prv = PRV_M;
   v = prev_v = false;
@@ -294,6 +294,13 @@ reg_t processor_t::select_an_interrupt_with_default_priority(reg_t enabled_inter
   return enabled_interrupts;
 }
 
+void processor_t::count_hpm_event(reg_t event)
+{
+  for (reg_t i = 0; i < N_HPMCOUNTERS; ++i)
+    if (state.mhpmcounter[i] && (state.mevent[i]->read() & MHPMEVENT_EVENT) == event)
+      state.mhpmcounter[i]->count_event();
+}
+
 void processor_t::take_interrupt(reg_t pending_interrupts)
 {
   reg_t s_pending_interrupts = 0;
@@ -336,9 +343,15 @@ void processor_t::take_interrupt(reg_t pending_interrupts)
   }
 
   const bool nmie = !(state.mnstatus && !get_field(state.mnstatus->read(), MNSTATUS_NMIE));
-  if (!state.debug_mode && nmie && enabled_interrupts) {
+  // dcsr.stepie is hard-wired to 0: no interrupts while single stepping
+  if (!state.debug_mode && !state.dcsr->step && nmie && enabled_interrupts) {
     reg_t selected_interrupt = select_an_interrupt_with_default_priority(enabled_interrupts);
-    if (check_triggers_icount) TM.detect_icount_match();
+    if (check_triggers_icount) {
+      // A pending icount trigger fires before the interrupt is taken
+      auto match = TM.detect_icount_match();
+      if (match.has_value())
+        throw triggers::matched_t((triggers::operation_t)0, 0, match->action, false);
+    }
     throw trap_t(((reg_t)1 << (isa.get_max_xlen() - 1)) | ctz(selected_interrupt));
   }
 }
@@ -631,7 +644,7 @@ void processor_t::check_if_lpad_required()
 reg_t processor_t::set_lpad_expected(reg_t pc)
 {
   auto p = this;
-  if (ZICFILP_xLPE(state.v, state.prv))
+  if (ZICFILP_xLPE(state.v, state.prv) && !state.debug_mode)
     state.elp = elp_t::LP_EXPECTED;
   return pc;
 }
@@ -714,10 +727,7 @@ const insn_desc_t insn_desc_t::illegal_instruction = {
 
 reg_t illegal_instruction(processor_t UNUSED *p, insn_t insn, reg_t UNUSED pc)
 {
-  // The illegal instruction can be longer than ILEN bits, where the tval will
-  // contain the first ILEN bits of the faulting instruction. We hard-code the
-  // ILEN to 32 bits since all official instructions have at most 32 bits.
-  throw trap_illegal_instruction(insn.bits() & 0xffffffffULL);
+  throw trap_illegal_instruction(insn.bits());
 }
 
 reg_t processor_t::throw_instruction_address_misaligned(reg_t pc)
@@ -746,13 +756,16 @@ void processor_t::register_insn(insn_desc_t desc, std::vector<insn_desc_t>& pool
 void processor_t::build_opcode_map()
 {
   bool rve = extension_enabled('E');
-  bool zca = extension_enabled(EXT_ZCA);
   const size_t N = std::size(opcode_map);
+
+  ibytes = 4;
 
   auto build_one = [&](const insn_desc_t& desc) {
     auto func = desc.func(xlen, rve, log_commits_enabled);
-    if (!zca && insn_length(desc.match) % 4)
+    if (INSN_LENGTH(desc.match) % (ialign() / 8))
       func = &::illegal_instruction;
+    else
+      ibytes = std::max(ibytes, INSN_LENGTH(desc.match));
 
     auto stride = std::min(N, size_t(1) << ctz(~desc.mask));
     for (size_t i = desc.match & (stride - 1); i < N; i += stride) {
