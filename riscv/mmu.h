@@ -200,12 +200,11 @@ public:
     return addr & (size - 1);
   }
 
-  // AMOs to a device that does not support them raise a store/AMO access fault
   inline void check_amo_supported(reg_t vaddr, size_t size, xlate_flags_t xlate_flags)
   {
     auto [tlb_hit, _, paddr] = access_tlb(tlb_store, vaddr, TLB_FLAGS & ~TLB_MMIO);
     if (likely(tlb_hit))
-      return; // a TLB hit without TLB_MMIO is main memory
+      return;
 
     auto access_info = generate_access_info(vaddr, STORE, xlate_flags);
     paddr = translate(access_info, size);
