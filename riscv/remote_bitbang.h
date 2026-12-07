@@ -2,6 +2,7 @@
 #define REMOTE_BITBANG_H
 
 #include <stdint.h>
+#include <sys/types.h>
 
 #include "jtag_dtm.h"
 

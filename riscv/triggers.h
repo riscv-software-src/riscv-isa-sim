@@ -1,10 +1,16 @@
 #ifndef _RISCV_TRIGGERS_H
 #define _RISCV_TRIGGERS_H
 
+#include <cassert>
 #include <vector>
 #include <optional>
 
+#include "common.h"
 #include "decode.h"
+#include "encoding.h"
+
+class processor_t;
+class trap_t;
 
 namespace triggers {
 

@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include "common.h"
+#include "decode.h"
 
 //
 // Used to model the cryptography extension entropy source.

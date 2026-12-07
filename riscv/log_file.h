@@ -3,6 +3,7 @@
 #define _RISCV_LOGFILE_H
 
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
