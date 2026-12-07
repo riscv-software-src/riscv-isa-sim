@@ -2341,16 +2341,21 @@ c_t generic_dot_product(const std::vector<a_t>& a, const std::vector<b_t>& b, c_
   const reg_t td = (insn.rd() >> 1) & (16 - 16 / (n_tiles)); \
   require((td & (P.VU.mt_align(P.VU.tew()) - 1)) == 0)
 
-#define ZVT_MN_LOOP(BODY) \
-  const reg_t UNUSED tm = P.VU.tm, tn = P.VU.tn(), tk = P.VU.tk; \
-  const reg_t sew = P.VU.vsew, widen = P.VU.widen; \
-  const reg_t UNUSED tew = sew * widen; \
-  if (tk) { \
+#define ZVT_MN_LOOP_INTERNAL(BODY) \
+  { \
+    const reg_t UNUSED tm = P.VU.tm, tn = P.VU.tn(), tk = P.VU.tk; \
+    const reg_t sew = P.VU.vsew, widen = P.VU.widen; \
+    const reg_t UNUSED tew = sew * widen; \
     for (size_t m = 0; m < tm; m++) { \
       for (size_t n = 0; n < tn; n++) { \
         BODY; \
       } \
     } \
+  }
+
+#define ZVT_MN_LOOP(BODY) \
+  if (P.VU.tk) { \
+    ZVT_MN_LOOP_INTERNAL(BODY); \
   } \
   ZVT_END;
 

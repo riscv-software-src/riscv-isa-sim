@@ -52,7 +52,15 @@ void vectorUnit_t::msetmtype(reg_t newMType, reg_t newVType)
 
   set_vl(0, 1, 0, newVType);
 
-  if (twiden * vsew > ELEN)
+  if (!(twiden == 0) &&
+      !(twiden == 1 && vsew == 8 && p->extension_enabled(EXT_ZVT8E)) &&
+      !(twiden == 1 && vsew == 16 && p->extension_enabled(EXT_ZVT16E)) &&
+      !(twiden == 1 && vsew == 32) &&
+      !(twiden == 1 && vsew == 64 && p->extension_enabled(EXT_ZVT64E)) &&
+      !(twiden == 2 && vsew == 16 && p->extension_enabled(EXT_ZVTFP16FMM)) &&
+      !(twiden == 2 && vsew == 16 && p->extension_enabled(EXT_ZVTBF16FMM)) &&
+      !(twiden == 4 && vsew == 8 && p->extension_enabled(EXT_ZVTI8I32MM)) &&
+      !(twiden == 4 && vsew == 8 && p->extension_enabled(EXT_ZVTOFP8FMM)))
     set_vl(0, 1, 0, reg_t(-1));
 
   widen = vill ? 0 : twiden;
