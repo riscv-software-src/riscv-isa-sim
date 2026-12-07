@@ -2693,6 +2693,12 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     // R1-type instructions (rd, rs1) - unary ops
     DEFINE_R1TYPE(abs);
     DEFINE_R1TYPE(cls);
+    if (xlen_eq(64)) {
+      DEFINE_R1TYPE(rev);
+      DEFINE_R1TYPE(rev16);
+    } else {
+      add_insn(new disasm_insn_t("rev", match_rev_rv32, mask_rev_rv32, {&xrd, &xrs1}));
+    }
 
     // I-type shift instructions (rd, rs1, shamt)
     DISASM_INSN("nclipi", nclipi, 0, {&xrd, &xrs1, &shamtd});
