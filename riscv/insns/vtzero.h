@@ -1,6 +1,6 @@
 ZVT_MTD(16);
 
-ZVT_MN_LOOP
+ZVT_MN_LOOP_INTERNAL
 ({
   switch (tew) {
     case 8: P.VU.mt_elt<uint8_t>(td, m, n) = 0; break;
