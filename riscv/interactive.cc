@@ -349,6 +349,8 @@ void sim_t::interactive()
       out << "Bad or missing arguments for command " << cmd << std::endl;
     } catch(trap_t& t){
       out << "Received trap: " << t.name() << std::endl;
+    } catch(triggers::matched_t& t){
+      out << "Access matched a trigger" << std::endl;
     }
 #ifdef HAVE_BOOST_ASIO
     if (socketif)
@@ -525,7 +527,7 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
 
   processor_t *p = get_core(args[0]);
   if (p->extension_enabled(EXT_ZFINX)) {
-    int r = std::find(xpr_name, xpr_name + NXPR, args[1]) - xpr_name;
+    size_t r = std::find(xpr_name, xpr_name + NXPR, args[1]) - xpr_name;
     if (r == NXPR)
       r = atoi(args[1].c_str());
     if (r >= NXPR)
@@ -538,7 +540,7 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
       return {p->get_state()->XPR[r] | ~(((uint64_t)-1) >> (64 - size)) ,(uint64_t)-1};
     }
   } else {
-    int r = std::find(fpr_name, fpr_name + NFPR, args[1]) - fpr_name;
+    size_t r = std::find(fpr_name, fpr_name + NFPR, args[1]) - fpr_name;
     if (r == NFPR)
       r = atoi(args[1].c_str());
     if (r >= NFPR)
@@ -763,7 +765,8 @@ void sim_t::interactive_until(const std::string& cmd, const std::vector<std::str
   if (args.size() < 3)
     throw trap_interactive();
 
-  if (args.size() == 4 || (args[0] == "pc" && args.size() == 3)) //dont check mem with arg len = 3
+  bool until_mem_paddr = args[0] == "mem" && args.size() == 3;
+  if (!until_mem_paddr) // every other form has a core argument
     get_core(args[1]); // make sure that argument is a valid core number
 
   char *end;
@@ -774,7 +777,6 @@ void sim_t::interactive_until(const std::string& cmd, const std::vector<std::str
     throw trap_interactive();
 
   // mask bits above max_xlen
-  bool until_mem_paddr = args[0] == "mem" && args.size() == 3;
   size_t procnum = until_mem_paddr ? 0 : strtol(args[1].c_str(), NULL, 10);
   int max_xlen = procs[procnum]->get_isa().get_max_xlen();
   if (max_xlen == 32) val &= 0xFFFFFFFF;
@@ -806,6 +808,7 @@ void sim_t::interactive_until(const std::string& cmd, const std::vector<std::str
         return;
     }
     catch (trap_t& t) {}
+    catch (triggers::matched_t& t) {}
 
     set_procs_debug(noisy);
     step(1);
@@ -829,6 +832,10 @@ void sim_t::interactive_dumpmems(const std::string& cmd, const std::vector<std::
 void sim_t::interactive_mtime(const std::string& cmd, const std::vector<std::string>& args)
 {
   std::ostream out(sout_.rdbuf());
+  if (!clint) {
+    out << "No CLINT" << std::endl;
+    return;
+  }
   out << std::hex << std::setfill('0') << "0x" << std::setw(16)
       << clint->get_mtime() << std::endl;
 }
@@ -840,6 +847,10 @@ void sim_t::interactive_mtimecmp(const std::string& cmd, const std::vector<std::
 
   processor_t *p = get_core(args[0]);
   std::ostream out(sout_.rdbuf());
+  if (!clint) {
+    out << "No CLINT" << std::endl;
+    return;
+  }
   out << std::hex << std::setfill('0') << "0x" << std::setw(16)
       << clint->get_mtimecmp(p->get_id()) << std::endl;
 }

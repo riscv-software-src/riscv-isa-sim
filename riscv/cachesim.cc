@@ -2,6 +2,7 @@
 
 #include "cachesim.h"
 #include "common.h"
+#include <cctype>
 #include <cstdlib>
 #include <iostream>
 #include <iomanip>
@@ -17,8 +18,20 @@ static void help()
   std::cerr << "Cache configurations must be of the form" << std::endl;
   std::cerr << "  sets:ways:blocksize" << std::endl;
   std::cerr << "where sets, ways, and blocksize are positive integers, with" << std::endl;
-  std::cerr << "sets and blocksize both powers of two and blocksize at least 8." << std::endl;
+  std::cerr << "sets and blocksize both powers of two and blocksize at least 8," << std::endl;
+  std::cerr << "and at most 4 GiB in total." << std::endl;
   exit(1);
+}
+
+static size_t parse_field(const char* s, char delim)
+{
+  char* end;
+  if (!isdigit((unsigned char)*s))
+    help();
+  size_t n = strtoull(s, &end, 10);
+  if (*end != delim)
+    help();
+  return n;
 }
 
 cache_sim_t* cache_sim_t::construct(const char* config, const char* name)
@@ -28,9 +41,9 @@ cache_sim_t* cache_sim_t::construct(const char* config, const char* name)
   const char* bp = strchr(wp, ':');
   if (!bp++) help();
 
-  size_t sets = atoi(std::string(config, wp).c_str());
-  size_t ways = atoi(std::string(wp, bp).c_str());
-  size_t linesz = atoi(bp);
+  size_t sets = parse_field(config, ':');
+  size_t ways = parse_field(wp, ':');
+  size_t linesz = parse_field(bp, '\0');
 
   if (ways > 4 /* empirical */ && sets == 1)
     return new fa_cache_sim_t(ways, linesz, name);
@@ -42,6 +55,8 @@ void cache_sim_t::init()
   if (sets == 0 || (sets & (sets-1)))
     help();
   if (linesz < 8 || (linesz & (linesz-1)))
+    help();
+  if (ways == 0 || ways > (uint64_t(1) << 32) / sets / linesz)
     help();
 
   idx_shift = 0;

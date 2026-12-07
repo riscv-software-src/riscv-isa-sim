@@ -39,7 +39,11 @@ int main(int UNUSED argc, char** argv)
   std::regex reg("^core\\s+\\d+:\\s+0x[0-9a-f]+\\s+\\(0x([0-9a-f]+)\\)", std::regex_constants::icase);
   std::smatch m;
 
+  const size_t max_size = 1024;
   while (getline(cin,s)){
+    // Only a line's prefix can match; bound it, as std::regex recurses per character.
+    if (s.size() > max_size)
+      s.resize(max_size);
     if (regex_search(s, m, reg)){
       // the opcode string
       string op = m[1].str();

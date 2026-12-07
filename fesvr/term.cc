@@ -6,6 +6,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <cerrno>
 
 static int tcsetattr_ttou(int fd, int optional_actions, const struct termios *p);
 
@@ -52,8 +53,16 @@ int canonical_terminal_t::read()
 
 void canonical_terminal_t::write(char ch)
 {
-  if (::write(1, &ch, 1) != 1)
-    abort();
+  // Retry if interrupted or if a non-blocking stdout is full; on any other
+  // error (e.g. stdout is /dev/full), drop the character.
+  while (::write(1, &ch, 1) < 0) {
+    if (errno == EAGAIN) {
+      struct pollfd pfd = { 1, POLLOUT, 0 };
+      poll(&pfd, 1, -1);
+    } else if (errno != EINTR) {
+      break;
+    }
+  }
 }
 
 static volatile sig_atomic_t sigttou_caught;

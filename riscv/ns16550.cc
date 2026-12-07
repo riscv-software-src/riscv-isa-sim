@@ -360,6 +360,10 @@ ns16550_t* ns16550_parse_from_fdt(const void* fdt, const sim_t* sim, reg_t* base
                         &ns16550_shift, &ns16550_io_width, &ns16550_int_id,
                         "ns16550a") == 0) {
     abstract_interrupt_controller_t* intctrl = sim->get_intctrl();
+    if (!intctrl) {
+      fprintf(stderr, "ns16550 requires a PLIC or a supervisor-level APLIC in the device tree\n");
+      exit(1);
+    }
     return new ns16550_t(intctrl, ns16550_int_id, ns16550_shift, ns16550_io_width);
   } else {
     return nullptr;

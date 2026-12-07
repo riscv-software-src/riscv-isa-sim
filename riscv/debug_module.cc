@@ -88,6 +88,15 @@ debug_module_t::debug_module_t(simif_t *sim, const debug_module_config_t &config
     exit(1);
   }
 
+  // The abstract command and program buffer sit below the data registers, above whereto
+  const unsigned max_progbufsize =
+    (debug_data_start - debug_abstract_size * 4 - (DEBUG_ROM_WHERETO + 4)) / 4 -
+    (config.support_impebreak ? 1 : 0);
+  if (config.progbufsize > max_progbufsize) {
+    fprintf(stderr, "dm-progsize must be at most %u (got %u)\n", max_progbufsize, config.progbufsize);
+    exit(1);
+  }
+
   dmdata.resize(config.datacount * dmdata_reg_size);
   program_buffer = new uint8_t[program_buffer_bytes];
 
@@ -263,7 +272,8 @@ bool debug_module_t::store(reg_t addr, size_t len, const uint8_t* bytes)
     return true;
 
   if (addr == DEBUG_ROM_HALTED) {
-    assert (len == 4);
+    if (len != 4 || id >= hart_state.size())
+      return false;
     if (!hart_state[id].halted) {
       hart_state[id].halted = true;
       if (hart_state[id].haltgroup) {
@@ -287,13 +297,15 @@ bool debug_module_t::store(reg_t addr, size_t len, const uint8_t* bytes)
   }
 
   if (addr == DEBUG_ROM_GOING) {
-    assert(len == 4);
+    if (len != 4 || id >= hart_state.size())
+      return false;
     debug_rom_flags[id] &= ~(1 << DEBUG_ROM_FLAG_GO);
     return true;
   }
 
   if (addr == DEBUG_ROM_RESUMING) {
-    assert (len == 4);
+    if (len != 4 || id >= hart_state.size())
+      return false;
     hart_state[id].halted = false;
     hart_state[id].resumeack = true;
     debug_rom_flags[id] &= ~(1 << DEBUG_ROM_FLAG_RESUME);

@@ -38,7 +38,7 @@ std::string socketif_t::rin(std::ostream &sout_)
     acceptor_ptr->accept(*socket_ptr); // wait for someone to open connection
     boost::asio::streambuf buf;
     boost::asio::read_until(*socket_ptr, buf, "\n"); // wait for command
-    s = boost::asio::buffer_cast<const char*>(buf.data());
+    s = std::string(boost::asio::buffer_cast<const char*>(buf.data()), buf.size());
     boost::erase_all(s, "\r");  // get rid off any cr and lf
     boost::erase_all(s, "\n");
     // The socket client is a web server and it appends the IP of the computer
