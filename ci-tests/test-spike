@@ -85,6 +85,11 @@ g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-dret-pelp.cc -lriscv -
 # check that all installed headers are functional
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/testlib.cc -lriscv -o /dev/null -include $BUILD/spike/install-hdrs-list.h
 
+# check that each installed header also compiles on its own
+# (fdt/fdt.h is vendored and is only meant to be included through fdt/libfdt.h)
+grep -vF "<fdt/fdt.h>" $BUILD/spike/install-hdrs-list.h | xargs -I{} -P$NPROCS sh -c \
+  "echo '{}' | g++ -std=c++2a -I$INSTALL/include -fsyntax-only -x c++ - || { echo 'not self-contained: {}'; exit 1; }"
+
 # run tests
 timeout 10 "$INSTALL/bin/spike" --isa=rv64i_zicsr --wfi-as-nop wfi-as-nop
 "$INSTALL/bin/spike" --isa=rv64gc --mcontrol6-napot-maskmax=64 hello 2>&1 | grep "must be in \[1, 63\]"
