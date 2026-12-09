@@ -135,9 +135,8 @@ device_list_t::device_list_t()
 
 void device_list_t::register_device(device_t* dev)
 {
-  num_devices++;
   assert(num_devices < command_t::MAX_DEVICES);
-  devices[num_devices-1] = dev;
+  devices[num_devices++] = dev;
 }
 
 void device_list_t::handle_command(command_t cmd)
