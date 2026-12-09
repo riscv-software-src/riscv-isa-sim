@@ -32,13 +32,19 @@ std::map<std::string, uint64_t> load_elf(const char* fn, memif_t* memif, reg_t* 
   struct stat s;
   if (fd == -1)
       throw std::invalid_argument(std::string("Specified ELF can't be opened: ") + strerror(errno));
-  if (fstat(fd, &s) < 0)
-    throw std::invalid_argument(std::string(fn) + ": can't stat: " + strerror(errno));
+  if (fstat(fd, &s) < 0) {
+    int err = errno;
+    close(fd);
+    throw std::invalid_argument(std::string(fn) + ": can't stat: " + strerror(err));
+  }
   size_t size = s.st_size;
 
   char* buf = (char*)mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
-  if (buf == MAP_FAILED)
-      throw std::invalid_argument(std::string("Specified ELF can't be mapped: ") + strerror(errno));
+  if (buf == MAP_FAILED) {
+    int err = errno;
+    close(fd);
+    throw std::invalid_argument(std::string("Specified ELF can't be mapped: ") + strerror(err));
+  }
   close(fd);
 
   if (size < sizeof(Elf64_Ehdr))
