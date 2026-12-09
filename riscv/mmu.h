@@ -335,7 +335,7 @@ public:
     if (unlikely(check_tracer)) {
       if (tracer.interested_in_range(paddr, paddr + 1, FETCH)) {
         entry->tag = -1;
-        tracer.trace(paddr, paddr + length, FETCH);
+        tracer.trace(paddr, length, FETCH);
       }
     }
     MMU_OBSERVE_FETCH(addr, insn, length);

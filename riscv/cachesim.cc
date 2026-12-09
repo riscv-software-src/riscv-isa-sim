@@ -138,15 +138,34 @@ void cache_sim_t::access(uint64_t addr, size_t bytes, bool store)
   store ? write_accesses++ : read_accesses++;
   (store ? bytes_written : bytes_read) += bytes;
 
+  // An access may span several lines; touch every line it intersects, but
+  // count at most one miss per access so the miss rate stays per reference.
+  uint64_t first_line = addr & ~(linesz-1);
+  uint64_t last_line = (addr + (bytes ? bytes - 1 : 0)) & ~(linesz-1);
+  bool missed = false;
+
+  for (uint64_t line = first_line; ; line += linesz) {
+    uint64_t line_addr = line == first_line ? addr : line;
+    if (!access_line(line_addr, store))
+      missed = true;
+    if (line == last_line)
+      break;
+  }
+
+  if (missed)
+    store ? write_misses++ : read_misses++;
+}
+
+bool cache_sim_t::access_line(uint64_t addr, bool store)
+{
   uint64_t* hit_way = check_tag(addr);
   if (likely(hit_way != NULL))
   {
     if (store)
       *hit_way |= DIRTY;
-    return;
+    return true;
   }
 
-  store ? write_misses++ : read_misses++;
   if (log)
   {
     std::cerr << name << " "
@@ -169,6 +188,8 @@ void cache_sim_t::access(uint64_t addr, size_t bytes, bool store)
 
   if (store)
     *check_tag(addr) |= DIRTY;
+
+  return false;
 }
 
 void cache_sim_t::clean_invalidate(uint64_t addr, size_t bytes, bool clean, bool inval)
