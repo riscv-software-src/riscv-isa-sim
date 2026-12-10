@@ -1,4 +1,7 @@
 #include "isa_parser.h"
+#include <cctype>
+#include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <stdexcept>
