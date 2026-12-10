@@ -219,6 +219,9 @@ void processor_t::step(size_t n)
     }
   }
 
+  if (state.critical_error && !state.debug_mode)
+    return;
+
   while (n > 0) {
     size_t instret = 0;
     state.prv_changed = false;
@@ -285,10 +288,6 @@ void processor_t::step(size_t n)
             disasm(fetch.insn);
           auto new_pc = execute_insn_logged(this, state.pc, fetch);
           advance_pc(new_pc);
-
-          // Resume from debug mode in critical error
-          if (state.critical_error && !state.debug_mode)
-            enter_critical_error_state();
         }
       }
       else while (instret < n)
@@ -316,17 +315,16 @@ void processor_t::step(size_t n)
       take_trap(t, state.pc);
       n = instret;
 
-      // If critical error then enter debug mode critical error trigger enabled
-      if (state.critical_error && !state.debug_mode)
-        enter_critical_error_state();
       // Trigger action takes priority over single step
-      auto match = TM.detect_trap_match(t);
-      if (match.has_value())
-        take_trigger_action(match->action, 0, state.pc, 0);
-      else if (unlikely(state.single_step == state.STEP_STEPPED)) {
-        state.single_step = state.STEP_NONE;
-        if (!state.debug_mode)
-          enter_debug_mode(DCSR_CAUSE_STEP, 0);
+      if (!state.critical_error) {
+        auto match = TM.detect_trap_match(t);
+        if (match.has_value())
+          take_trigger_action(match->action, 0, state.pc, 0);
+        else if (unlikely(state.single_step == state.STEP_STEPPED)) {
+          state.single_step = state.STEP_NONE;
+          if (!state.debug_mode)
+            enter_debug_mode(DCSR_CAUSE_STEP, 0);
+        }
       }
     }
     catch (triggers::matched_t& t)
@@ -343,6 +341,11 @@ void processor_t::step(size_t n)
     }
 
 serialize:
+    if (state.critical_error && !state.debug_mode) {
+      enter_critical_error_state();
+      n = instret;
+    }
+
     state.minstret->bump((mcountinhibit & MCOUNTINHIBIT_IR) ? 0 : instret);
 
     // Model a hart whose CPI is 1.
