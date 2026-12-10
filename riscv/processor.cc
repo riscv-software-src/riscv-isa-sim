@@ -414,12 +414,11 @@ void processor_t::enter_debug_mode(uint8_t cause, uint8_t extcause)
 
 void processor_t::enter_critical_error_state()
 {
-  // Handling of critical error is implementation defined
-  // For now just enter debug mode
+  state.single_step = state.STEP_NONE;
   if (state.dcsr->read() & DCSR_CETRIG)
     enter_debug_mode(DCSR_CAUSE_EXTCAUSE, DCSR_EXTCAUSE_CRITERR);
   else
-    enter_debug_mode(DCSR_CAUSE_HALT, 0);
+    sim->proc_critical_error(id);
 }
 
 void processor_t::debug_output_log(std::stringstream *s)
@@ -553,11 +552,9 @@ void processor_t::take_trap(trap_t& t, reg_t epc)
       // A trap with MDT = 1, or one that occurs in M-mode with NMIE = 0, is
       // unexpected.  Without Smrnmi, or with NMIE = 0, an unexpected trap
       // enters the critical-error state without changing any other state.
-      // Enter it here, so that every caller (including trigger actions) does.
       const bool unexpected = get_field(s, MSTATUS_MDT) || (state.prv == PRV_M && !nmie);
       if (unexpected && (!state.mnstatus || !nmie)) {
         state.critical_error = 1;
-        enter_critical_error_state();
         return;
       }
       if (unexpected) {
