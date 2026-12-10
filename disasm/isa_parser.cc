@@ -1,3 +1,5 @@
+#include "config.h"
+
 #include "isa_parser.h"
 #include <cctype>
 #include <cerrno>

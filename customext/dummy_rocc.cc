@@ -1,3 +1,5 @@
+#include "config.h"
+
 #include "rocc.h"
 #include "mmu.h"
 #include <cstring>
