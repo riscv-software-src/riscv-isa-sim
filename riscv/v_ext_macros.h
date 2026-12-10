@@ -2251,7 +2251,6 @@ c_t generic_dot_product(const std::vector<a_t>& a, const std::vector<b_t>& b, c_
     } \
     auto& acc = P.VU.elt<c_t>(insn.rd(), 0, true); \
     acc = dot(a, b, acc); \
-    set_fp_exceptions; \
   }
 
 #define ZVLDOT_GENERIC_LOOP(a_t, b_t, c_t, macc) \
@@ -2275,7 +2274,6 @@ c_t generic_dot_product(const std::vector<a_t>& a, const std::vector<b_t>& b, c_
       } \
       auto& acc = P.VU.elt<c_t>(insn.rd(), i, true); \
       acc = dot(a, b, acc); \
-      set_fp_exceptions; \
     } \
   }
 

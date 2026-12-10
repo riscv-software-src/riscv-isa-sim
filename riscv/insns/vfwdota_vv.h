@@ -14,4 +14,5 @@ switch (P.VU.vsew) {
   default: require(false);
 }
 
+set_fp_exceptions;
 VECTOR_END;
