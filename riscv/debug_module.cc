@@ -906,11 +906,16 @@ bool debug_module_t::aar_transfer_supported(unsigned regno, unsigned size) const
   if (!reg_size_supported(size))
     return false;
 
+  // An access wider than the register must fail. GPRs and CSRs are moved with
+  // ld/sd for a 64-bit access, which Zilsd makes legal on RV32.
+  unsigned xlen = sim->get_harts().at(selected_hart_id())->get_xlen();
+  bool fits_xlen = (8U << size) <= xlen;
+
   if (regno < 0x1000)
-    return config.support_abstract_csr_access;
+    return config.support_abstract_csr_access && fits_xlen;
 
   if (regno < 0x1020)
-    return true;
+    return fits_xlen;
 
   if (regno < 0x1040)
     return config.support_abstract_fpr_access;
