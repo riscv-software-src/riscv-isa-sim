@@ -514,6 +514,29 @@ bool mseccfg_csr_t::unlogged_write(const reg_t val) noexcept {
   return basic_csr_t::unlogged_write(new_val);
 }
 
+// implement class mmpt_csr_t
+mmpt_csr_t::mmpt_csr_t(processor_t* const proc, const reg_t addr):
+  basic_csr_t(proc, addr, 0) {
+}
+
+bool mmpt_csr_t::unlogged_write(const reg_t val) noexcept {
+  const bool rv32 = proc->get_const_xlen() == 32;
+  const reg_t mode_mask = rv32 ? MMPT32_MODE : MMPT_MODE;
+  const reg_t mode = get_field(val, mode_mask);
+  reg_t newval = 0;
+
+  if (mode != MMPT_MODE_OFF && mode <= (rv32 ? MMPT_MODE_34 : MMPT_MODE_64)) {
+    reg_t ppn_mask = (rv32 ? MMPT32_PPN : MMPT_PPN) & ((reg_t(1) << (proc->paddr_bits() - PGSHIFT)) - 1);
+    if (!rv32 && mode == MMPT_MODE_64)
+      ppn_mask &= ~reg_t(7); // The Smmpt64 root table is aligned to 32 KiB.
+    newval = set_field(val & ppn_mask, mode_mask, mode);
+  }
+
+  if (newval != read())
+    proc->get_mmu()->flush_tlb();
+  return basic_csr_t::unlogged_write(newval);
+}
+
 // implement class virtualized_csr_t
 virtualized_csr_t::virtualized_csr_t(processor_t* const proc, csr_t_p orig, csr_t_p virt):
   csr_t(proc, orig->address),
