@@ -145,6 +145,8 @@ void remote_bitbang_t::execute_commands()
         }
         recv_start++;
         total_processed++;
+        if (quit)
+          break;
         if (!in_rti && tap->state() == RUN_TEST_IDLE) {
           entered_rti = true;
           break;
@@ -176,7 +178,15 @@ void remote_bitbang_t::execute_commands()
       }
     }
 
-    if (total_processed > buf_size || quit || entered_rti) {
+    if (quit) {
+      fprintf(stderr, "Remote Bitbang received 'Q'\n");
+      close(client_fd);
+      client_fd = 0;
+      recv_start = recv_end = 0;
+      break;
+    }
+
+    if (total_processed > buf_size || entered_rti) {
       // Don't go forever, because that could starve the main simulation.
       break;
     }
@@ -196,11 +206,7 @@ void remote_bitbang_t::execute_commands()
       }
     }
 
-    if (quit) {
-      fprintf(stderr, "Remote Bitbang received 'Q'\n");
-    }
-
-    if (recv_end == 0 || quit) {
+    if (recv_end == 0) {
       // The remote disconnected.
       fprintf(stderr, "Received nothing. Quitting.\n");
       close(client_fd);

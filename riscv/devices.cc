@@ -1,3 +1,5 @@
+#include "config.h"
+
 #include "devices.h"
 #include "mmu.h"
 #include <stdexcept>

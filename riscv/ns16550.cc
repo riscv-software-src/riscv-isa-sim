@@ -1,3 +1,5 @@
+#include "config.h"
+
 #include <sys/time.h>
 #include <sstream>
 #include "devices.h"
