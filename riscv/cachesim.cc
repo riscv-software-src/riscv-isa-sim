@@ -135,8 +135,18 @@ uint64_t cache_sim_t::victimize(uint64_t addr)
 
 void cache_sim_t::access(uint64_t addr, size_t bytes, bool store)
 {
-  store ? write_accesses++ : read_accesses++;
   (store ? bytes_written : bytes_read) += bytes;
+
+  // An access may span several lines; touch every line it intersects.
+  // Step by offset from the first line so the loop cannot wrap at 2^64.
+  uint64_t first = addr & -uint64_t(linesz);
+  for (uint64_t offset = 0; offset < addr - first + bytes; offset += linesz)
+    access_line(first + offset, store);
+}
+
+void cache_sim_t::access_line(uint64_t addr, bool store)
+{
+  store ? write_accesses++ : read_accesses++;
 
   uint64_t* hit_way = check_tag(addr);
   if (likely(hit_way != NULL))
@@ -147,6 +157,7 @@ void cache_sim_t::access(uint64_t addr, size_t bytes, bool store)
   }
 
   store ? write_misses++ : read_misses++;
+
   if (log)
   {
     std::cerr << name << " "
