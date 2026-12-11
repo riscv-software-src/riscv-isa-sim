@@ -13,6 +13,7 @@
 #include <map>
 #include <iostream>
 #include <iomanip>
+#include <cerrno>
 #include <climits>
 #include <cinttypes>
 #include <cassert>
@@ -675,6 +676,21 @@ void sim_t::interactive_fregd(const std::string& cmd, const std::vector<std::str
   out << (isBoxedF64(f.r) ? f.d : NAN) << std::endl;
 }
 
+static reg_t parse_hex_addr(const std::string& str)
+{
+  char *end;
+  errno = 0;
+  reg_t addr = strtol(str.c_str(), &end, 16);
+  if (addr == LONG_MAX) {
+    errno = 0;
+    addr = strtoul(str.c_str(), &end, 16);
+  }
+  // No digits, trailing characters, or a value that does not fit.
+  if (end == str.c_str() || *end || errno == ERANGE)
+    throw trap_interactive();
+  return addr;
+}
+
 reg_t sim_t::get_mem(const std::vector<std::string>& args)
 {
   if (args.size() != 1 && args.size() != 2)
@@ -689,9 +705,7 @@ reg_t sim_t::get_mem(const std::vector<std::string>& args)
     addr_str = args[1];
   }
 
-  reg_t addr = strtol(addr_str.c_str(),NULL,16);
-  if (addr == LONG_MAX)
-    addr = strtoul(addr_str.c_str(),NULL,16);
+  reg_t addr = parse_hex_addr(addr_str);
 
   reg_t val;
   switch (addr % 8)
@@ -737,7 +751,7 @@ void sim_t::interactive_str(const std::string& cmd, const std::vector<std::strin
     addr_str = args[1];
   }
 
-  reg_t addr = strtol(addr_str.c_str(),NULL,16);
+  reg_t addr = parse_hex_addr(addr_str);
 
   std::ostream out(sout_.rdbuf());
 
@@ -792,6 +806,9 @@ void sim_t::interactive_until(const std::string& cmd, const std::vector<std::str
 
   if (func == NULL)
     throw trap_interactive();
+
+  if (func == &sim_t::get_mem)
+    parse_hex_addr(args2.back()); // make sure the address is a valid number
 
   for (size_t i = 0; i < INTERLEAVE; i++)
   {
