@@ -369,6 +369,17 @@ static inline bool is_overlapped_widen(const int astart, int asize,
   type_sew_t<x>::type rs1 = (type_sew_t<x>::type)RS1; \
   type_sew_t<x>::type UNUSED vs2 = P.VU.elt<type_sew_t<x>::type>(rs2_num, i);
 
+// Widening ops write vd at 2*SEW through their own accessors, so these set up
+// only the sources. A SEW-wide vd reference would log a write to the wrong
+// register of the destination group.
+#define VV_WIDEN_PARAMS(x) \
+  type_sew_t<x>::type vs1 = P.VU.elt<type_sew_t<x>::type>(rs1_num, i); \
+  type_sew_t<x>::type UNUSED vs2 = P.VU.elt<type_sew_t<x>::type>(rs2_num, i);
+
+#define VX_WIDEN_PARAMS(x) \
+  type_sew_t<x>::type rs1 = (type_sew_t<x>::type)RS1; \
+  type_sew_t<x>::type UNUSED vs2 = P.VU.elt<type_sew_t<x>::type>(rs2_num, i);
+
 #define VI_PARAMS(x) \
   type_sew_t<x>::type &vd = P.VU.elt<type_sew_t<x>::type>(rd_num, i, true); \
   type_sew_t<x>::type UNUSED simm5 = (type_sew_t<x>::type)insn.v_simm5(); \
@@ -956,13 +967,13 @@ static inline bool is_overlapped_widen(const int astart, int asize,
 #define VI_VV_LOOP_WIDEN(BODY) \
   VI_LOOP_BASE \
   if (sew == e8) { \
-    VV_PARAMS(e8); \
+    VV_WIDEN_PARAMS(e8); \
     BODY; \
   } else if (sew == e16) { \
-    VV_PARAMS(e16); \
+    VV_WIDEN_PARAMS(e16); \
     BODY; \
   } else if (sew == e32) { \
-    VV_PARAMS(e32); \
+    VV_WIDEN_PARAMS(e32); \
     BODY; \
   } \
   VI_LOOP_END
@@ -970,13 +981,13 @@ static inline bool is_overlapped_widen(const int astart, int asize,
 #define VI_VX_LOOP_WIDEN(BODY) \
   VI_LOOP_BASE \
   if (sew == e8) { \
-    VX_PARAMS(e8); \
+    VX_WIDEN_PARAMS(e8); \
     BODY; \
   } else if (sew == e16) { \
-    VX_PARAMS(e16); \
+    VX_WIDEN_PARAMS(e16); \
     BODY; \
   } else if (sew == e32) { \
-    VX_PARAMS(e32); \
+    VX_WIDEN_PARAMS(e32); \
     BODY; \
   } \
   VI_LOOP_END
