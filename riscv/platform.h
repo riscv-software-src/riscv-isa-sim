@@ -28,9 +28,6 @@
 #define NS16550_INTERRUPT_ID 1
 #define IOPMP_BASE         0x10200000
 #define IOPMP_INTERRUPT_ID 13
-#define IOPMP_RRID_NUM     32
-#define IOPMP_MD_NUM       63
-#define IOPMP_ENTRY_NUM    512
 #define EXT_IO_BASE        0x40000000
 #define DRAM_BASE          0x80000000
 #define DEBUG_START        0x0

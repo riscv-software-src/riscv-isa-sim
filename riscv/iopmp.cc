@@ -417,10 +417,8 @@ std::string iopmp_generate_dts(const sim_t* sim, const std::vector<std::string>&
 
   isa_parser_t isa(cfg.isa, cfg.priv);
   bool aia = isa.extension_enabled(EXT_SMAIA);
-  uint32_t rrid_num = std::min<size_t>(std::max<size_t>(IOPMP_RRID_NUM, cfg.max_hartid() + 1),
-                                       IOPMP_MAX_RRID_NUM);
   reg_t base = IOPMP_BASE;
-  reg_t size = iopmp_t::mmio_size(rrid_num, IOPMP_ENTRY_NUM);
+  reg_t size = iopmp_t::mmio_size(cfg.iopmp->rrid_num, cfg.iopmp->entry_num);
   std::stringstream s;
   s << std::hex
     << "    iopmp@" << base << " {\n"
@@ -431,9 +429,9 @@ std::string iopmp_generate_dts(const sim_t* sim, const std::vector<std::string>&
     << "      reg = <0x" << (base >> 32) << " 0x" << (base & (uint32_t)-1) <<
                    " 0x" << (size >> 32) << " 0x" << (size & (uint32_t)-1) << ">;\n"
     << std::dec
-    << "      riscv,rrid-num = <" << rrid_num << ">;\n"
-       "      riscv,md-num = <" << IOPMP_MD_NUM << ">;\n"
-       "      riscv,entry-num = <" << IOPMP_ENTRY_NUM << ">;\n"
+    << "      riscv,rrid-num = <" << cfg.iopmp->rrid_num << ">;\n"
+       "      riscv,md-num = <" << cfg.iopmp->md_num << ">;\n"
+       "      riscv,entry-num = <" << cfg.iopmp->entry_num << ">;\n"
        "    };\n";
   return s.str();
 }

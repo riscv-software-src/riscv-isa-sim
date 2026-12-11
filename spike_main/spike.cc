@@ -73,7 +73,8 @@ static void help(int exit_code = 1)
           DEFAULT_KERNEL_BOOTARGS);
   fprintf(stderr, "  --real-time-clint     Increment clint time at real-time rate\n");
   fprintf(stderr, "  --wfi-as-nop          Do not wait on WFI; retain privilege checks\n");
-  fprintf(stderr, "  --iopmp               Add an IOPMP to the generated device tree\n");
+  fprintf(stderr, "  --iopmp=<R>,<M>,<E>   Add an IOPMP with R RRIDs, M memory domains and\n");
+  fprintf(stderr, "                          E entries to the generated device tree\n");
   fprintf(stderr, "  --no-dm               Don't attach the debug module to the internal bus\n");
   fprintf(stderr, "  --triggers=<n>        Number of supported triggers [default 4]\n");
   fprintf(stderr, "  --mcontrol6-napot-maskmax=<n>\n");
@@ -291,6 +292,15 @@ static unsigned long atoul_nonzero_safe(const char* s)
   return res;
 }
 
+static iopmp_cfg_t parse_iopmp(const char* s)
+{
+  iopmp_cfg_t c;
+  int len;
+  if (sscanf(s, "%u,%u,%u%n", &c.rrid_num, &c.md_num, &c.entry_num, &len) != 3 || s[len])
+    help();
+  return c;
+}
+
 static std::vector<size_t> parse_hartids(const char *s)
 {
   std::string const str(s);
@@ -434,7 +444,7 @@ int main(int argc, char** argv)
   parser.option(0, "bootargs", 1, [&](const char* s){cfg.bootargs = s;});
   parser.option(0, "real-time-clint", 0, [&](const char UNUSED *s){cfg.real_time_clint = true;});
   parser.option(0, "wfi-as-nop", 0, [&](const char UNUSED *s){cfg.wfi_as_nop = true;});
-  parser.option(0, "iopmp", 0, [&](const char UNUSED *s){cfg.iopmp = true;});
+  parser.option(0, "iopmp", 1, [&](const char* s){cfg.iopmp = parse_iopmp(s);});
   parser.option(0, "triggers", 1, [&](const char *s){cfg.trigger_count = atoul_safe(s);});
   parser.option(0, "mcontrol6-napot-maskmax", 1, [&](const char *s){cfg.mcontrol6_napot_maskmax = atoul_nonzero_safe(s);});
   parser.option(0, "extlib", 1, [&](const char *s){
