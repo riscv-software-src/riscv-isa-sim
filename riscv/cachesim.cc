@@ -138,8 +138,10 @@ void cache_sim_t::access(uint64_t addr, size_t bytes, bool store)
   (store ? bytes_written : bytes_read) += bytes;
 
   // An access may span several lines; touch every line it intersects.
-  for (uint64_t line = addr & -uint64_t(linesz); line < addr + bytes; line += linesz)
-    access_line(line, store);
+  // Step by offset from the first line so the loop cannot wrap at 2^64.
+  uint64_t first = addr & -uint64_t(linesz);
+  for (uint64_t offset = 0; offset < addr - first + bytes; offset += linesz)
+    access_line(first + offset, store);
 }
 
 void cache_sim_t::access_line(uint64_t addr, bool store)

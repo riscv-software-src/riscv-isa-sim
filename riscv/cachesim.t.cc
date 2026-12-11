@@ -1,4 +1,5 @@
 #include "cachesim.h"
+#include <cstdint>
 #include <cstdio>
 
 // Expose the protected state needed to check which lines an access touched.
@@ -52,6 +53,14 @@ int main()
     expect(l1.dirty(0x2008), "second line of a cross-line store is dirty");
     expect(l1.writes() == 2, "a cross-line store counts as one access per line");
     expect(l1.write_miss_count() == 2, "each missed line of a cross-line store counts as a miss");
+  }
+
+  {
+    // A read of the last line below 2^64 must touch that line and stop.
+    test_cache_t l1(4, 1, 8, "L1");
+    l1.access(UINT64_MAX - 7, 8, false);
+    expect(l1.present(UINT64_MAX - 7), "the last line is filled");
+    expect(l1.reads() == 1, "the last line counts as one access");
   }
 
   return ok ? 0 : -1;
