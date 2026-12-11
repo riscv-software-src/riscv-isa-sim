@@ -29,7 +29,7 @@
 #define IOPMP_SRCMD_STRIDE   32
 #define IOPMP_ENTRY_STRIDE   16
 
-#define IOPMP_SPECVER        0x08
+#define IOPMP_SPECVER        0x09
 
 #define IOPMP_MAX_RRID_NUM   65535
 #define IOPMP_MAX_MD_NUM     63
