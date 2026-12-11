@@ -106,6 +106,9 @@ reg_t mmu_t::translate(mem_access_info_t access_info, reg_t len)
   }
   if (!pmp_ok(paddr, len, access_info.flags.ss_access ? STORE : type, mode, access_info.flags.hlvx))
     throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
+  if (!access_info.flags.clean_inval && !access_info.flags.cbo_zero
+      && !sim->iopmp_ok(proc, paddr, len, type, access_info.flags.amo))
+    throw_access_exception(virt, addr, access_info.flags.ss_access ? STORE : type);
   return paddr;
 }
 
@@ -469,6 +472,7 @@ tlb_entry_t mmu_t::refill_tlb(reg_t vaddr, reg_t paddr, char* host_addr, access_
 
   if (in_mprv()
       || !pmp_homogeneous(base_paddr, PGSIZE)
+      || !sim->iopmp_homogeneous(proc, base_paddr, PGSIZE)
       || (proc && proc->get_log_commits_enabled()))
     return entry;
 

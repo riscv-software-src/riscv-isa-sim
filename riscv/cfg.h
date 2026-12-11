@@ -74,6 +74,13 @@ private:
   std::map<size_t, reg_t> hart_pcs;
 };
 
+struct iopmp_cfg_t
+{
+  uint32_t rrid_num;
+  uint32_t md_num;
+  uint32_t entry_num;
+};
+
 class cfg_t
 {
 public:
@@ -96,6 +103,7 @@ public:
   reg_t                   mcontrol6_napot_maskmax;
   reg_t                   cache_blocksz;
   std::optional<abstract_sim_if_t*> external_simulator;
+  std::optional<iopmp_cfg_t> iopmp;
 
   size_t nprocs() const { return hartids.size(); }
   size_t max_hartid() const { return hartids.back(); }

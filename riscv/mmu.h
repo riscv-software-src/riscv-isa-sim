@@ -71,8 +71,11 @@ struct xlate_flags_t {
   const bool lr : 1 {false};
   const bool ss_access : 1 {false};
   const bool clean_inval : 1 {false};
+  const bool cbo_zero : 1 {false};
   const bool access_fault : 1 {false};
   const bool require_alignment : 1 {false};
+  // the read of an AMO, which the IOPMP checks as an AMO
+  const bool amo : 1 {false};
 
   bool is_special_access() const {
     return forced_virt || hlvx || lr || ss_access || clean_inval || access_fault || require_alignment;
@@ -205,7 +208,7 @@ public:
   T amo(reg_t addr, op f) {
     convert_load_traps_to_store_traps({
       store_slow_path(addr, sizeof(T), nullptr, {.require_alignment=enforce_amo_alignment(addr, sizeof(T))}, false);
-      auto lhs = load<T>(addr);
+      auto lhs = load<T>(addr, {.amo=true});
       store<T>(addr, f(lhs));
       return lhs;
     })
@@ -216,7 +219,7 @@ public:
   T ssamoswap(reg_t addr, reg_t value) {
     convert_load_traps_to_store_traps({
       store_slow_path(addr, sizeof(T), nullptr, {.ss_access=true, .require_alignment=true}, false);
-      auto data = load<T>(addr, {.ss_access=true});
+      auto data = load<T>(addr, {.ss_access=true, .amo=true});
       store<T>(addr, value, {.ss_access=true});
       return data;
     })
@@ -226,7 +229,7 @@ public:
   T amo_compare_and_swap(reg_t addr, T comp, T swap) {
     convert_load_traps_to_store_traps({
       store_slow_path(addr, sizeof(T), nullptr, {.require_alignment=enforce_amo_alignment(addr, sizeof(T))}, false);
-      auto lhs = load<T>(addr);
+      auto lhs = load<T>(addr, {.amo=true});
       if (lhs == comp)
         store<T>(addr, swap);
       return lhs;
@@ -234,7 +237,7 @@ public:
   }
 
   void cbo_zero(reg_t addr) {
-    auto access_info = generate_access_info(addr, STORE, {});
+    auto access_info = generate_access_info(addr, STORE, {.cbo_zero = true});
     reg_t transformed_addr = access_info.transformed_vaddr;
 
     check_triggers(triggers::OPERATION_STORE, transformed_addr & ~(blocksz - 1),
@@ -485,7 +488,8 @@ private:
   {
     const size_t ptesize = sizeof(T);
 
-    if (!pmp_ok(pte_paddr, ptesize, LOAD, PRV_S, false))
+    if (!pmp_ok(pte_paddr, ptesize, LOAD, PRV_S, false)
+        || !sim->iopmp_ok(proc, pte_paddr, ptesize, LOAD, false))
       throw_access_exception(virt, addr, trap_type);
 
     void* host_pte_addr = sim->addr_to_mem(pte_paddr);
@@ -503,7 +507,8 @@ private:
   {
     const size_t ptesize = sizeof(T);
 
-    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false))
+    if (!pmp_ok(pte_paddr, ptesize, STORE, PRV_S, false)
+        || !sim->iopmp_ok(proc, pte_paddr, ptesize, STORE, false))
       throw_access_exception(virt, addr, trap_type);
 
     void* host_pte_addr = sim->addr_to_mem(pte_paddr);
