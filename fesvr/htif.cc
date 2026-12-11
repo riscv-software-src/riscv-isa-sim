@@ -302,13 +302,24 @@ int htif_t::run()
       idle();
   }
 
+  // An RV32 target writes the 64-bit tohost with two 32-bit stores, and a
+  // poll can land between them. A value with both halves nonzero is complete.
+  // A value with a zero half may be only half written, so act on it once the
+  // next poll reads the same value.
+  uint64_t pending_tohost = 0;
+
   while (!should_exit())
   {
-    uint64_t tohost;
+    uint64_t tohost = 0;
 
     try {
-      if ((tohost = from_target(mem.read_uint64(tohost_addr))) != 0)
+      uint64_t value = from_target(mem.read_uint64(tohost_addr));
+      bool complete = (value >> 32) != 0 && uint32_t(value) != 0;
+      if (value != 0 && (complete || value == pending_tohost)) {
+        tohost = value;
         mem.write_uint64(tohost_addr, target_endian<uint64_t>::zero);
+      }
+      pending_tohost = tohost ? 0 : value;
     } catch (mem_trap_t& t) {
       bad_address("accessing tohost", t.get_tval());
     }

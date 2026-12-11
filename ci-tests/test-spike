@@ -58,6 +58,13 @@ for xlen in 32 64; do
     -o execute-trigger-icache-rv$xlen "$CI/execute-trigger-icache.S"
 done
 
+# #1293: an RV32 tohost write split across an HTIF poll
+$HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
+  -march=rv32gc -mabi=ilp32d \
+  -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
+  -Wl,--section-start=.tohost=0x81000000 \
+  -o htif-split-tohost "$CI/htif-split-tohost.S"
+
 $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie -ffreestanding \
   -mcmodel=medany -O2 -march=rv64gcv -mabi=lp64d \
   -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
@@ -107,6 +114,7 @@ for xlen in 32 64; do
   $INSTALL/bin/spike --isa=rv${xlen}gc --log-commits execute-trigger-icache-rv$xlen 2> /dev/null
 done
 time $INSTALL/bin/spike --isa=rv64gcv_zvfbfmin_zvfofp8min zvfofp8min
+test "$($INSTALL/bin/spike --isa=rv32gc htif-split-tohost)" = F
 bash $CI/test-mnret-double-trap $INSTALL/bin/spike $RUN/mnret-double-trap
 bash $CI/test-critical-error $INSTALL/bin/spike $RUN/critical-error
 bash $CI/test-mcontrol6-napot-maskmax $INSTALL/bin/spike $RUN/mcontrol6-napot-maskmax
