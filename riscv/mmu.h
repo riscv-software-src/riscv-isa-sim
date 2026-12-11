@@ -71,6 +71,7 @@ struct xlate_flags_t {
   const bool lr : 1 {false};
   const bool ss_access : 1 {false};
   const bool clean_inval : 1 {false};
+  const bool cbo_zero : 1 {false};
   const bool access_fault : 1 {false};
   const bool require_alignment : 1 {false};
   // the read of an AMO, which the IOPMP checks as an AMO
@@ -236,13 +237,13 @@ public:
   }
 
   void cbo_zero(reg_t addr) {
-    auto access_info = generate_access_info(addr, STORE, {});
+    auto access_info = generate_access_info(addr, STORE, {.cbo_zero = true});
     reg_t transformed_addr = access_info.transformed_vaddr;
 
     check_triggers(triggers::OPERATION_STORE, transformed_addr & ~(blocksz - 1),
       /*virt*/ false, blocksz);
 
-    reg_t paddr = translate(access_info, 1, false) - (transformed_addr & (blocksz - 1));
+    reg_t paddr = translate(access_info, 1) - (transformed_addr & (blocksz - 1));
     if (auto host_addr = sim->addr_to_mem(paddr)) {
       if (tracer.interested_in_range(paddr, paddr + blocksz, STORE))
         tracer.trace(paddr, blocksz, STORE);
@@ -259,7 +260,7 @@ public:
     check_triggers(triggers::OPERATION_STORE, transformed_addr & ~(blocksz - 1),
       /*virt*/ false, blocksz);
     convert_load_traps_to_store_traps({
-      const reg_t paddr = translate(access_info, 1, false) - (transformed_addr & (blocksz - 1));
+      const reg_t paddr = translate(access_info, 1) - (transformed_addr & (blocksz - 1));
       if (sim->reservable(paddr)) {
         if (tracer.interested_in_range(paddr, paddr + blocksz, LOAD))
           tracer.clean_invalidate(paddr, blocksz, clean, inval);
@@ -283,7 +284,7 @@ public:
 
     auto [tlb_hit, _, paddr] = access_tlb(tlb_store, vaddr);
     if (!tlb_hit)
-      paddr = translate(generate_access_info(vaddr, STORE, {}), size, false);  // the store checks the IOPMP
+      paddr = translate(generate_access_info(vaddr, STORE, {}), size);
 
     if (sim->reservable(paddr))
       // Checked reservation set subsumes paddr
@@ -467,7 +468,7 @@ private:
 
   bool svukte_qualified(mem_access_info_t access_info);
   bool svukte_fault(reg_t addr, mem_access_info_t access_info);
-  reg_t translate(mem_access_info_t access_info, reg_t len, bool check_iopmp = true);
+  reg_t translate(mem_access_info_t access_info, reg_t len);
 
   reg_t pte_load(reg_t pte_paddr, reg_t addr, bool virt, access_type trap_type, size_t ptesize) {
     if (ptesize == 4)
