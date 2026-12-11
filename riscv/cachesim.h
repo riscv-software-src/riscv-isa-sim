@@ -41,7 +41,7 @@ class cache_sim_t
 
   virtual uint64_t* check_tag(uint64_t addr);
   virtual uint64_t victimize(uint64_t addr);
-  bool access_line(uint64_t addr, bool store);
+  void access_line(uint64_t addr, bool store);
 
   lfsr_t lfsr;
   cache_sim_t* miss_handler;

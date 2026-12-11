@@ -35,13 +35,13 @@ int main()
     l1.access(0x1000, 16, false);
     expect(l1.present(0x1000), "first line of a cross-line read is filled");
     expect(l1.present(0x1008), "second line of a cross-line read is filled");
-    expect(l1.reads() == 1, "a cross-line read counts as one access");
-    expect(l1.read_miss_count() == 1, "a cross-line read counts as one miss");
+    expect(l1.reads() == 2, "a cross-line read counts as one access per line");
+    expect(l1.read_miss_count() == 2, "each missed line of a cross-line read counts as a miss");
     expect(l2.reads() == 2, "each missed line is requested from the next level");
 
     // Both lines are now resident, so another read of either one hits.
     l1.access(0x1008, 8, false);
-    expect(l1.read_miss_count() == 1, "read of the second line hits");
+    expect(l1.read_miss_count() == 2, "read of the second line hits");
   }
 
   {
@@ -50,8 +50,8 @@ int main()
     l1.access(0x2004, 8, true);
     expect(l1.dirty(0x2000), "first line of a cross-line store is dirty");
     expect(l1.dirty(0x2008), "second line of a cross-line store is dirty");
-    expect(l1.writes() == 1, "a cross-line store counts as one access");
-    expect(l1.write_miss_count() == 1, "a cross-line store counts as one miss");
+    expect(l1.writes() == 2, "a cross-line store counts as one access per line");
+    expect(l1.write_miss_count() == 2, "each missed line of a cross-line store counts as a miss");
   }
 
   return ok ? 0 : -1;
