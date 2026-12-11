@@ -17,8 +17,18 @@ on:
 
 jobs:
   test:
-    name: Test Spike build (Ubuntu)
+    name: Test Spike build (Ubuntu${{ matrix.suffix }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suffix: ""
+            configure-args: ""
+          # config.h flags change the layout of shared classes (e.g. mmu_t),
+          # so build and test each configuration that has one
+          - suffix: ", dual-endian"
+            configure-args: "--enable-dual-endian"
     steps:
       - uses: actions/checkout@v2
         with:
@@ -35,7 +45,7 @@ jobs:
           for commit in $(git rev-list origin/master..HEAD | tac); do
             git checkout $commit
             echo "Checking commit $commit"
-            ci-tests/build-spike
+            ci-tests/build-spike ${{ matrix.configure-args }}
             ci-tests/test-spike
           done
 
@@ -44,7 +54,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: snippy-test-traces
+          name: snippy-test-traces${{ matrix.suffix }}
           path: run/*.log
           if-no-files-found: ignore
 
