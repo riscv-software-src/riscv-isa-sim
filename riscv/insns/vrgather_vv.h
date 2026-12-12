@@ -1,9 +1,5 @@
 // vrgather.vv vd, vs2, vs1, vm # vd[i] = (vs1[i] >= VLMAX) ? 0 : vs2[vs1[i]];
-require_align(insn.rd(), P.VU.vflmul);
-require_align(insn.rs2(), P.VU.vflmul);
-require_align(insn.rs1(), P.VU.vflmul);
-require(insn.rd() != insn.rs2() && insn.rd() != insn.rs1());
-require_vm;
+VI_CHECK_GATHER(true, P.VU.vsew);
 
 VI_LOOP_BASE
   switch (sew) {
