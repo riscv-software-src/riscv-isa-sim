@@ -1,8 +1,5 @@
 // vrgather.vx vd, vs2, rs1, vm # vd[i] = (rs1 >= VLMAX) ? 0 : vs2[rs1];
-require_align(insn.rd(), P.VU.vflmul);
-require_align(insn.rs2(), P.VU.vflmul);
-require(insn.rd() != insn.rs2());
-require_vm;
+VI_CHECK_GATHER(false, P.VU.vsew);
 
 reg_t rs1 = RS1;
 

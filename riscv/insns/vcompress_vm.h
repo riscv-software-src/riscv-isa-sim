@@ -5,6 +5,8 @@ require_align(insn.rd(), P.VU.vflmul);
 require_align(insn.rs2(), P.VU.vflmul);
 require(insn.rd() != insn.rs2());
 require_noover(insn.rd(), P.VU.vflmul, insn.rs1(), 1);
+VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew),
+                 mask_source(insn.rs1()));
 
 reg_t pos = 0;
 
