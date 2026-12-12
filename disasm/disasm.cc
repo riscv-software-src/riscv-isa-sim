@@ -2975,10 +2975,10 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DISASM_INSN("pnsrli.b", pnsrli_b, 0, {&xrd, &xrs1_p, &shamth});
     DISASM_INSN("pnsrli.h", pnsrli_h, 0, {&xrd, &xrs1_p, &shamtw});
     // Type 1: rdp - Widening immediate (rdp is pair, rs1 normal)
-    DISASM_INSN("pwslli.b", pwslli_b, 0, {&xrd_p, &xrs1, &shamtb});
-    DISASM_INSN("pwslli.h", pwslli_h, 0, {&xrd_p, &xrs1, &shamth});
-    DISASM_INSN("pwslai.b", pwslai_b, 0, {&xrd_p, &xrs1, &shamtb});
-    DISASM_INSN("pwslai.h", pwslai_h, 0, {&xrd_p, &xrs1, &shamth});
+    DISASM_INSN("pwslli.b", pwslli_b, 0, {&xrd_p, &xrs1, &shamth});
+    DISASM_INSN("pwslli.h", pwslli_h, 0, {&xrd_p, &xrs1, &shamtw});
+    DISASM_INSN("pwslai.b", pwslai_b, 0, {&xrd_p, &xrs1, &shamth});
+    DISASM_INSN("pwslai.h", pwslai_h, 0, {&xrd_p, &xrs1, &shamtw});
 
     // Packed load-immediate instructions (rd, imm) - Type 1: rdp for _db, _dh
     DISASM_INSN("pli.b", pli_b, 0, {&xrd, &p_imm8});
