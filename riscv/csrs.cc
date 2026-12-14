@@ -2078,7 +2078,6 @@ virtualized_indirect_csr_t::virtualized_indirect_csr_t(processor_t* const proc, 
 }
 
 void virtualized_indirect_csr_t::verify_permissions(insn_t insn, bool write) const {
-  virtualized_csr_t::verify_permissions(insn, write);
   if (state->v)
     virt_csr->verify_permissions(insn, write);
   else
