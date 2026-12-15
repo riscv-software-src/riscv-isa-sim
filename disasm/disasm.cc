@@ -2385,7 +2385,7 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DISASM_INSN("c.mop.15", c_mop_15, 0, {});
   }
 
-  if (ext_enabled(EXT_ZKND) || ext_enabled(EXT_ZKNE)) {
+  if ((ext_enabled(EXT_ZKND) || ext_enabled(EXT_ZKNE)) && xlen_eq(64)) {
     DISASM_INSN("aes64ks1i", aes64ks1i, 0, {&xrd, &xrs1, &rcon});
     DEFINE_RTYPE(aes64ks2);
   }
