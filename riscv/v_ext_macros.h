@@ -1383,6 +1383,7 @@ VI_VX_ULOOP({ \
   for (reg_t i = p->VU.vstart->read(); i < vl; ++i) { \
     VI_STRIP(i); \
     VI_ELEMENT_SKIP; \
+    P.VU.vstart->write(i); \
     \
     for (reg_t fn = 0; fn < nf; ++fn) { \
       uint64_t val; \
@@ -1390,10 +1391,8 @@ VI_VX_ULOOP({ \
         val = MMU.load<elt_width##_t>( \
           baseAddr + (i * nf + fn) * sizeof(elt_width##_t)); \
       } catch (trap_t& t) { \
-        if (i == 0) { \
-          P.VU.vstart->write(0); /* dirty VS */ \
+        if (i == 0) \
           throw; /* Only take exception on zeroth element */ \
-        } \
         /* Reduce VL if an exception occurs on a later element */ \
         early_stop = true; \
         P.VU.vl->write_raw(i); \
