@@ -200,10 +200,20 @@ public:
     return addr & (size - 1);
   }
 
+  void check_load_address_triggers(reg_t addr, size_t len, xlate_flags_t xlate_flags = {})
+  {
+    if (check_triggers_load) {
+      auto access_info = generate_access_info(addr, LOAD, xlate_flags);
+      check_triggers(triggers::OPERATION_LOAD, access_info.transformed_vaddr,
+                     access_info.effective_virt, len);
+    }
+  }
+
   // template for functions that perform an atomic memory operation
   template<typename T, typename op>
   T amo(reg_t addr, op f) {
     convert_load_traps_to_store_traps({
+      check_load_address_triggers(addr, sizeof(T));
       store_slow_path(addr, sizeof(T), nullptr, {.require_alignment=enforce_amo_alignment(addr, sizeof(T))}, false);
       auto lhs = load<T>(addr);
       store<T>(addr, f(lhs));
@@ -215,6 +225,7 @@ public:
   template<typename T>
   T ssamoswap(reg_t addr, reg_t value) {
     convert_load_traps_to_store_traps({
+      check_load_address_triggers(addr, sizeof(T), {.ss_access=true});
       store_slow_path(addr, sizeof(T), nullptr, {.ss_access=true, .require_alignment=true}, false);
       auto data = load<T>(addr, {.ss_access=true});
       store<T>(addr, value, {.ss_access=true});
@@ -225,6 +236,7 @@ public:
   template<typename T>
   T amo_compare_and_swap(reg_t addr, T comp, T swap) {
     convert_load_traps_to_store_traps({
+      check_load_address_triggers(addr, sizeof(T));
       store_slow_path(addr, sizeof(T), nullptr, {.require_alignment=enforce_amo_alignment(addr, sizeof(T))}, false);
       auto lhs = load<T>(addr);
       if (lhs == comp)

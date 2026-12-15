@@ -291,12 +291,10 @@ void mmu_t::load_slow_path(reg_t original_addr, std::size_t len,
     }
   }
 
+  check_load_address_triggers(original_addr, len, xlate_flags);
+
   auto access_info = generate_access_info(original_addr, LOAD, xlate_flags);
   reg_t transformed_addr = access_info.transformed_vaddr;
-
-  if (check_triggers_load)
-    check_triggers(triggers::OPERATION_LOAD,
-      transformed_addr, access_info.effective_virt, len);
 
   const auto trap_type = xlate_flags.ss_access ? STORE : LOAD;
   if (access_info.flags.access_fault)

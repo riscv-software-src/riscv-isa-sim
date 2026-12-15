@@ -58,6 +58,14 @@ for xlen in 32 64; do
     -o execute-trigger-icache-rv$xlen "$CI/execute-trigger-icache.S"
 done
 
+for xlen in 32 64; do
+  $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
+    -march=rv${xlen}gc -mabi=$(test $xlen -eq 64 && echo lp64d || echo ilp32d) \
+    -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
+    -Wl,--section-start=.tohost=0x81000000 \
+    -o amo-load-trigger-rv$xlen "$CI/amo-load-trigger.S"
+done
+
 $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie -ffreestanding \
   -mcmodel=medany -O2 -march=rv64gcv -mabi=lp64d \
   -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
@@ -105,6 +113,7 @@ done
 for xlen in 32 64; do
   $INSTALL/bin/spike --isa=rv${xlen}gc execute-trigger-icache-rv$xlen
   $INSTALL/bin/spike --isa=rv${xlen}gc --log-commits execute-trigger-icache-rv$xlen 2> /dev/null
+  $INSTALL/bin/spike --isa=rv${xlen}gc amo-load-trigger-rv$xlen
 done
 time $INSTALL/bin/spike --isa=rv64gcv_zvfbfmin_zvfofp8min zvfofp8min
 bash $CI/test-mnret-double-trap $INSTALL/bin/spike $RUN/mnret-double-trap
