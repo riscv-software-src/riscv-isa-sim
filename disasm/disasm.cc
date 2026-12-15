@@ -2698,13 +2698,13 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
       DEFINE_RTYPE(mhracc);
       DEFINE_RTYPE(mhraccu);
       DEFINE_RTYPE(mhraccsu);
+      DEFINE_RTYPE(mqacc_h00);
+      DEFINE_RTYPE(mqacc_h01);
+      DEFINE_RTYPE(mqacc_h11);
+      DEFINE_RTYPE(mqracc_h00);
+      DEFINE_RTYPE(mqracc_h01);
+      DEFINE_RTYPE(mqracc_h11);
     }
-    DEFINE_RTYPE(mqacc_h00);
-    DEFINE_RTYPE(mqacc_h01);
-    DEFINE_RTYPE(mqacc_h11);
-    DEFINE_RTYPE(mqracc_h00);
-    DEFINE_RTYPE(mqracc_h01);
-    DEFINE_RTYPE(mqracc_h11);
 
     // R1-type instructions (rd, rs1) - unary ops
     DEFINE_R1TYPE(abs);
