@@ -520,6 +520,20 @@ reg_t sim_t::get_reg(const std::vector<std::string>& args)
   return p->get_state()->XPR[r];
 }
 
+// Look up a register by ABI name or by decimal number. Returns n when the
+// text is neither, so a malformed name is not read as register 0.
+static size_t parse_reg_index(const std::string& str, const char* const* names, size_t n)
+{
+  size_t r = std::find(names, names + n, str) - names;
+  if (r == n) {
+    char *end;
+    unsigned long num = strtoul(str.c_str(), &end, 10);
+    if (end != str.c_str() && !*end && num < n)
+      r = num;
+  }
+  return r;
+}
+
 freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
 {
   if (args.size() != 2)
@@ -527,9 +541,7 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
 
   processor_t *p = get_core(args[0]);
   if (p->extension_enabled(EXT_ZFINX)) {
-    size_t r = std::find(xpr_name, xpr_name + NXPR, args[1]) - xpr_name;
-    if (r == NXPR)
-      r = atoi(args[1].c_str());
+    size_t r = parse_reg_index(args[1], xpr_name, NXPR);
     if (r >= NXPR)
       throw trap_interactive();
     if ((p->get_xlen() == 32) && (size == 64)) {
@@ -540,9 +552,7 @@ freg_t sim_t::get_freg(const std::vector<std::string>& args, int size)
       return {p->get_state()->XPR[r] | ~(((uint64_t)-1) >> (64 - size)) ,(uint64_t)-1};
     }
   } else {
-    size_t r = std::find(fpr_name, fpr_name + NFPR, args[1]) - fpr_name;
-    if (r == NFPR)
-      r = atoi(args[1].c_str());
+    size_t r = parse_reg_index(args[1], fpr_name, NFPR);
     if (r >= NFPR)
       throw trap_interactive();
     return p->get_state()->FPR[r];
