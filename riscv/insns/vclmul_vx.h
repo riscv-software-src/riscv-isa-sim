@@ -10,6 +10,7 @@ VI_VX_ULOOP
   // Perform a carryless multiplication 64bx64b on each 64b element,
   // return the low 64b of the 128b product.
   //   <https://en.wikipedia.org/wiki/Carry-less_product>
+  rs1 = zext_xlen(rs1);
   vd = 0;
   for (std::size_t bit_idx = 0; bit_idx < sew; ++bit_idx) {
     const reg_t mask = ((reg_t) 1) << bit_idx;
