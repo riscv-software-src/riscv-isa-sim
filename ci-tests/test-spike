@@ -163,6 +163,10 @@ $INSTALL/bin/spike -d --debug-cmd=$CI/show-init-pc.cmd --disable-dtb --pc=0x1234
 $INSTALL/bin/spike -d --debug-cmd=$CI/show-init-pc.cmd --disable-dtb --pcs=0:0x12345678 wfi-as-nop 2>&1 \
     | grep 0x0000000012345678 # custom PC value
 
+# test for #2688
+$INSTALL/bin/spike --isa=rv64gc_zicbom_zicbop_zicboz --blocksz=128 --dump-dts hello \
+    | grep -c "riscv,cbo[mpz]-block-size = <0x80>" | grep -x 3
+
 # Standalone Zvl must not enable vector instructions without V or Zve.
 $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
   -march=rv64i_zicsr -mabi=lp64 -Wl,-Ttext-segment=0x80000000 \

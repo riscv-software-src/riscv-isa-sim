@@ -63,6 +63,7 @@ typedef enum {
   EXT_ZIBI,
   EXT_ZICCID,
   EXT_ZICBOM,
+  EXT_ZICBOP,
   EXT_ZICBOZ,
   EXT_ZICCLSM,
   EXT_ZICNTR,
