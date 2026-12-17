@@ -640,7 +640,6 @@ std::optional<match_result_t> module_t::detect_memory_access_match(
     return std::nullopt;
 
   bool chain_ok = true;
-  std::size_t chain_start = 0;
   std::optional<timing_t> chain_timing;
 
   std::optional<match_result_t> ret = std::nullopt;
@@ -648,7 +647,6 @@ std::optional<match_result_t> module_t::detect_memory_access_match(
     auto trigger = triggers[i];
     if (!chain_ok) {
       chain_ok = !trigger->get_chain();
-      chain_start = i + 1;
       chain_timing.reset();
       continue;
     }
@@ -665,24 +663,20 @@ std::optional<match_result_t> module_t::detect_memory_access_match(
     }
 
     if (result.has_value() && !trigger->get_chain()) {
-      // The whole chain matched, so all of its triggers fire. The triggers
-      // of a chain that matched only partly don't fire and keep their hit.
-      // With timing after, they fire only once the instruction retires.
-      for (std::size_t j = chain_start; j <= i; j++) {
-        if (result->timing == TIMING_BEFORE)
-          triggers[j]->set_hit(HIT_BEFORE);
-        else
-          pending_hits.push_back(triggers[j]);
-      }
+      // The whole chain matched. Only its last trigger performs the action,
+      // so only that trigger fires and gets hit set. With timing after, it
+      // fires only once the instruction retires.
+      if (result->timing == TIMING_BEFORE)
+        trigger->set_hit(HIT_BEFORE);
+      else
+        pending_hits.push_back(trigger);
       if (!ret.has_value() || ret->action < result->action)
         ret = result;
     }
 
     chain_ok = result.has_value() || !trigger->get_chain();
-    if (!trigger->get_chain()) {
-      chain_start = i + 1;
+    if (!trigger->get_chain())
       chain_timing.reset();
-    }
   }
   return ret;
 }
