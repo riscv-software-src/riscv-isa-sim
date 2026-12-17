@@ -75,6 +75,7 @@ static void help(int exit_code = 1)
   fprintf(stderr, "  --wfi-as-nop          Do not wait on WFI; retain privilege checks\n");
   fprintf(stderr, "  --no-dm               Don't attach the debug module to the internal bus\n");
   fprintf(stderr, "  --triggers=<n>        Number of supported triggers [default 4]\n");
+  fprintf(stderr, "  --no-trigger-hit-bits Hardwire the trigger hit bits to 0\n");
   fprintf(stderr, "  --mcontrol6-napot-maskmax=<n>\n");
   fprintf(stderr, "                        Max programmable NAPOT bits in mcontrol6 tdata2 [default XLEN-1]\n");
   fprintf(stderr, "  --dm-progsize=<words> Progsize for the debug module [default 2]\n");
@@ -439,6 +440,7 @@ static int spike_main(int argc, char** argv)
   parser.option(0, "real-time-clint", 0, [&](const char UNUSED *s){cfg.real_time_clint = true;});
   parser.option(0, "wfi-as-nop", 0, [&](const char UNUSED *s){cfg.wfi_as_nop = true;});
   parser.option(0, "triggers", 1, [&](const char *s){cfg.trigger_count = atoul_safe(s);});
+  parser.option(0, "no-trigger-hit-bits", 0, [&](const char UNUSED *s){cfg.trigger_hit_bits = false;});
   parser.option(0, "mcontrol6-napot-maskmax", 1, [&](const char *s){cfg.mcontrol6_napot_maskmax = atoul_nonzero_safe(s);});
   parser.option(0, "extlib", 1, [&](const char *s){
     void *lib = dlopen(s, RTLD_NOW | RTLD_GLOBAL);
