@@ -371,6 +371,33 @@ int fdt_parse_ns16550(const void *fdt, reg_t *ns16550_addr,
   return 0;
 }
 
+int fdt_parse_iopmp(const void *fdt, reg_t *iopmp_addr, uint32_t *int_id,
+                    uint32_t *rrid_num, uint32_t *md_num, uint32_t *entry_num,
+                    const char *compatible)
+{
+  int nodeoffset = fdt_node_offset_by_compatible(fdt, -1, compatible);
+  if (nodeoffset < 0)
+    return nodeoffset;
+
+  if (fdt_get_node_addr_size(fdt, nodeoffset, iopmp_addr, NULL, "reg") < 0)
+    return -ENODEV;
+
+  std::pair<const char*, uint32_t*> props[] = {
+    {"interrupts", int_id},
+    {"riscv,rrid-num", rrid_num},
+    {"riscv,md-num", md_num},
+    {"riscv,entry-num", entry_num},
+  };
+  for (auto& [name, val] : props) {
+    const fdt32_t *p = (const fdt32_t *)fdt_getprop(fdt, nodeoffset, name, NULL);
+    if (!p)
+      return -ENODEV;
+    *val = fdt32_to_cpu(*p);
+  }
+
+  return 0;
+}
+
 int fdt_parse_pmp_num(const void *fdt, int cpu_offset, reg_t *pmp_num)
 {
   int rc;

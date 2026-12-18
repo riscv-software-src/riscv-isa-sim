@@ -27,6 +27,9 @@ int fdt_parse_plic(const void *fdt, reg_t *plic_addr, uint32_t *ndev,
 int fdt_parse_ns16550(const void *fdt, reg_t *ns16550_addr,
                       uint32_t *reg_shift, uint32_t *reg_io_width, uint32_t* reg_int_id,
                       const char *compatible);
+int fdt_parse_iopmp(const void *fdt, reg_t *iopmp_addr, uint32_t *int_id,
+                    uint32_t *rrid_num, uint32_t *md_num, uint32_t *entry_num,
+                    const char *compatible);
 int fdt_parse_pmp_num(const void *fdt, int cpu_offset, reg_t *pmp_num);
 int fdt_parse_pmp_alignment(const void *fdt, int cpu_offset, reg_t *pmp_align);
 int fdt_parse_mmu_type(const void *fdt, int cpu_offset, const char **mmu_type);
