@@ -171,13 +171,19 @@ void disabled_trigger_t::tdata1_write(processor_t * const proc, const reg_t val,
   dmode = get_field(val, CSR_TDATA1_DMODE(xlen));
 }
 
+// The spec lets an implementation hardwire the hit bits to 0.
+static unsigned visible_hit(const processor_t * const proc, unsigned hit) noexcept
+{
+  return proc->get_cfg().trigger_hit_bits ? hit : 0;
+}
+
 reg_t mcontrol_t::tdata1_read(const processor_t * const proc) const noexcept {
   reg_t v = 0;
   auto xlen = proc->get_xlen();
   v = set_field(v, MCONTROL_TYPE(xlen), CSR_TDATA1_TYPE_MCONTROL);
   v = set_field(v, CSR_MCONTROL_DMODE(xlen), dmode);
   v = set_field(v, MCONTROL_MASKMAX(xlen), maskmax);
-  v = set_field(v, CSR_MCONTROL_HIT, hit);
+  v = set_field(v, CSR_MCONTROL_HIT, visible_hit(proc, hit));
   v = set_field(v, MCONTROL_SELECT, select);
   v = set_field(v, MCONTROL_TIMING, timing);
   v = set_field(v, MCONTROL_ACTION, action);
@@ -312,10 +318,11 @@ reg_t mcontrol6_t::tdata1_read(const processor_t * const proc) const noexcept {
   reg_t tdata1 = 0;
   tdata1 = set_field(tdata1, CSR_MCONTROL6_TYPE(xlen), CSR_TDATA1_TYPE_MCONTROL6);
   tdata1 = set_field(tdata1, CSR_MCONTROL6_DMODE(xlen), dmode);
-  tdata1 = set_field(tdata1, CSR_MCONTROL6_HIT1, hit >> 1); // MSB of 2-bit field
+  const unsigned h = visible_hit(proc, hit);
+  tdata1 = set_field(tdata1, CSR_MCONTROL6_HIT1, h >> 1); // MSB of 2-bit field
   tdata1 = set_field(tdata1, CSR_MCONTROL6_VS, proc->extension_enabled('H') ? vs : 0);
   tdata1 = set_field(tdata1, CSR_MCONTROL6_VU, proc->extension_enabled('H') ? vu : 0);
-  tdata1 = set_field(tdata1, CSR_MCONTROL6_HIT0, hit & 1); // LSB of 2-bit field
+  tdata1 = set_field(tdata1, CSR_MCONTROL6_HIT0, h & 1); // LSB of 2-bit field
   tdata1 = set_field(tdata1, CSR_MCONTROL6_SELECT, select);
   tdata1 = set_field(tdata1, CSR_MCONTROL6_ACTION, action);
   tdata1 = set_field(tdata1, CSR_MCONTROL6_CHAIN, chain);
@@ -404,7 +411,7 @@ reg_t icount_t::tdata1_read(const processor_t * const proc) const noexcept
   tdata1 = set_field(tdata1, CSR_ICOUNT_DMODE(xlen), dmode);
   tdata1 = set_field(tdata1, CSR_ICOUNT_VS, proc->extension_enabled('H') ? vs : 0);
   tdata1 = set_field(tdata1, CSR_ICOUNT_VU, proc->extension_enabled('H') ? vu : 0);
-  tdata1 = set_field(tdata1, CSR_ICOUNT_HIT, hit);
+  tdata1 = set_field(tdata1, CSR_ICOUNT_HIT, visible_hit(proc, hit));
   tdata1 = set_field(tdata1, CSR_ICOUNT_COUNT, count_read_value);
   tdata1 = set_field(tdata1, CSR_ICOUNT_M, m);
   tdata1 = set_field(tdata1, CSR_ICOUNT_PENDING, pending_read_value);
@@ -442,7 +449,7 @@ reg_t itrigger_t::tdata1_read(const processor_t * const proc) const noexcept
   reg_t tdata1 = 0;
   tdata1 = set_field(tdata1, CSR_ITRIGGER_TYPE(xlen), CSR_TDATA1_TYPE_ITRIGGER);
   tdata1 = set_field(tdata1, CSR_ITRIGGER_DMODE(xlen), dmode);
-  tdata1 = set_field(tdata1, CSR_ITRIGGER_HIT(xlen), hit);
+  tdata1 = set_field(tdata1, CSR_ITRIGGER_HIT(xlen), visible_hit(proc, hit));
   tdata1 = set_field(tdata1, CSR_ITRIGGER_VS, proc->extension_enabled('H') ? vs : 0);
   tdata1 = set_field(tdata1, CSR_ITRIGGER_VU, proc->extension_enabled('H') ? vu : 0);
   tdata1 = set_field(tdata1, CSR_ITRIGGER_NMI, nmi);
@@ -501,7 +508,7 @@ reg_t etrigger_t::tdata1_read(const processor_t * const proc) const noexcept
   reg_t tdata1 = 0;
   tdata1 = set_field(tdata1, CSR_ETRIGGER_TYPE(xlen), CSR_TDATA1_TYPE_ETRIGGER);
   tdata1 = set_field(tdata1, CSR_ETRIGGER_DMODE(xlen), dmode);
-  tdata1 = set_field(tdata1, CSR_ETRIGGER_HIT(xlen), hit);
+  tdata1 = set_field(tdata1, CSR_ETRIGGER_HIT(xlen), visible_hit(proc, hit));
   tdata1 = set_field(tdata1, CSR_ETRIGGER_VS, proc->extension_enabled('H') ? vs : 0);
   tdata1 = set_field(tdata1, CSR_ETRIGGER_VU, proc->extension_enabled('H') ? vu : 0);
   tdata1 = set_field(tdata1, CSR_ETRIGGER_M, m);

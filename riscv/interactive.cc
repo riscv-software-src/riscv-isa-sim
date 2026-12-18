@@ -262,10 +262,12 @@ void sim_t::interactive()
   }
 
   if (next_interactive_action.has_value()) {
-    ctrlc_pressed = false;
     auto f = next_interactive_action.value();
     next_interactive_action = std::nullopt;
-    return f();
+    f();
+    if (debug || next_interactive_action.has_value())
+      return;
+    ctrlc_pressed = false; // the command has finished, so prompt again
   }
 
   typedef void (sim_t::*interactive_func)(const std::string&, const std::vector<std::string>&);
@@ -358,8 +360,12 @@ void sim_t::interactive()
       socketif->wout(); // socket output, if required
 #endif
 
-    if (next_interactive_action.has_value())
+    if (next_interactive_action.has_value()) {
+      // outside debug mode, run without a count resumes normal execution
+      if (!debug && args.empty())
+        next_interactive_action = std::nullopt;
       break;
+    }
   }
   ctrlc_pressed = false;
 }
