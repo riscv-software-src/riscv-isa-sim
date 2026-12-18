@@ -910,6 +910,7 @@ bool misa_csr_t::unlogged_write(const reg_t val) noexcept {
   adjusted_val = dependency(adjusted_val, 'V', 'D');
 
   const bool prev_h = old_misa & (1L << ('H' - 'A'));
+  const bool prev_f = old_misa & (1L << ('F' - 'A'));
   const reg_t new_misa = (adjusted_val & write_mask) | (old_misa & ~write_mask);
   const bool new_h = new_misa & (1L << ('H' - 'A'));
   const bool new_f = new_misa & (1L << ('F' - 'A'));
@@ -938,6 +939,14 @@ bool misa_csr_t::unlogged_write(const reg_t val) noexcept {
     const reg_t new_mstatus = state->mstatus->read() & ~(MSTATUS_GVA | MSTATUS_MPV);
     state->mstatus->write(new_mstatus);
     if (state->mstatush) state->mstatush->write(new_mstatus >> 32);  // log mstatush change
+  }
+
+  // clear mstatus.FS if F has been disabled
+  if (!new_f && prev_f) {
+    state->mstatus->write(state->mstatus->read() & ~MSTATUS_FS);
+
+    if (proc->get_isa().extension_enabled('H'))
+      state->vsstatus->write(state->vsstatus->read() & ~MSTATUS_FS);
   }
 
   basic_csr_t::unlogged_write(new_misa);
