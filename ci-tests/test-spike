@@ -167,6 +167,9 @@ $INSTALL/bin/spike -d --debug-cmd=$CI/show-init-pc.cmd --disable-dtb --pcs=0:0x1
 timeout --foreground -s INT -k 5 2 $INSTALL/bin/spike --isa=rv64i_zicsr \
     --debug-cmd=$CI/rs-after-ctrlc.cmd wfi-as-nop 2>&1 | grep 0x0000000080000008
 
+# test for #2690
+$INSTALL/bin/spike --isa=rv64i_zicsr --wfi-as-nop -l wfi-as-nop 2>&1 | grep ">>>>  _start"
+
 # Standalone Zvl must not enable vector instructions without V or Zve.
 $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
   -march=rv64i_zicsr -mabi=lp64 -Wl,-Ttext-segment=0x80000000 \

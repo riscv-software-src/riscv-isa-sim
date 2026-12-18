@@ -1467,7 +1467,10 @@ bool counter_proxy_csr_t::myenable(csr_t_p counteren) const noexcept {
 
 void counter_proxy_csr_t::verify_permissions(insn_t insn, bool write) const {
   proxy_csr_t::verify_permissions(insn, write);
+  verify_counteren(insn);
+}
 
+void counter_proxy_csr_t::verify_counteren(insn_t insn) const {
   const bool mctr_ok = (state->prv < PRV_M) ? myenable(state->mcounteren) : true;
   const bool hctr_ok = state->v ? myenable(state->hcounteren) : true;
   const bool sctr_ok = (proc->extension_enabled('S') && state->prv < PRV_S) ? myenable(state->scounteren) : true;
@@ -1482,6 +1485,33 @@ void counter_proxy_csr_t::verify_permissions(insn_t insn, bool write) const {
     else
       throw trap_illegal_instruction(insn.bits());
   }
+}
+
+delegated_counter_csr_t::delegated_counter_csr_t(processor_t* const proc, const reg_t addr, csr_t_p delegate):
+  counter_proxy_csr_t(proc, addr, delegate) {
+}
+
+void delegated_counter_csr_t::verify_permissions(insn_t insn, bool UNUSED write) const {
+  verify_counteren(insn);
+}
+
+masked_proxy_csr_t::masked_proxy_csr_t(processor_t* const proc, csr_t_p delegate, const reg_t hidden_mask):
+  csr_t(proc, delegate->address),
+  delegate(delegate),
+  hidden_mask(hidden_mask) {
+}
+
+void masked_proxy_csr_t::verify_permissions(insn_t insn, bool write) const {
+  delegate->verify_permissions(insn, write);
+}
+
+reg_t masked_proxy_csr_t::read() const noexcept {
+  return delegate->read() & ~hidden_mask;
+}
+
+bool masked_proxy_csr_t::unlogged_write(const reg_t val) noexcept {
+  delegate->write((delegate->read() & hidden_mask) | (val & ~hidden_mask));  // log only under the delegate's name
+  return false;
 }
 
 mevent_csr_t::mevent_csr_t(processor_t* const proc, const reg_t addr):
@@ -2109,7 +2139,7 @@ void sscsrind_reg_csr_t::verify_permissions(insn_t insn, bool write) const {
   if (insn.csr() == address)
     csr_t::verify_permissions(insn, write);
 
-  if (proc->extension_enabled(EXT_SMCDELEG)) {
+  if (proc->extension_enabled(EXT_SMCDELEG) || proc->extension_enabled(EXT_SSCCFG)) {
     auto iselect_val = iselect->read();
     if (iselect_val >= SISELECT_SMCDELEG_START && iselect_val <= SISELECT_SMCDELEG_END) {
       if (address >= CSR_VSIREG && address <= CSR_VSIREG6) {
@@ -2360,17 +2390,26 @@ scntinhibit_csr_t::scntinhibit_csr_t(processor_t* const proc, const reg_t addr, 
 }
 
 void scntinhibit_csr_t::verify_permissions(insn_t insn, bool write) const {
-  if (insn.csr() == address) {
-    csr_t::verify_permissions(insn, write);
-  }
-
+  // With menvcfg.CDE = 0, scountinhibit is inaccessible even from HS-mode,
+  // so accesses from VS-mode and VU-mode are illegal, not virtual
   if ((state->menvcfg->read() & MENVCFG_CDE) != MENVCFG_CDE) {
     throw trap_illegal_instruction(insn.bits());
+  }
+
+  if (state->v) {
+    throw trap_virtual_instruction(insn.bits());
+  }
+
+  if (insn.csr() == address) {
+    csr_t::verify_permissions(insn, write);
   }
 }
 
 bool scntinhibit_csr_t::unlogged_write(const reg_t val) noexcept {
-  state->mcountinhibit->write(state->mcounteren->read() & val);
+  const reg_t mask = state->mcounteren->read();
+  const reg_t non_delegated = state->mcountinhibit->read() & ~mask;
+  const reg_t delegated = val & mask;
+  state->mcountinhibit->write(non_delegated | delegated);
   return true;
 }
 
@@ -2409,6 +2448,7 @@ reg_t mvip_csr_t::read() const noexcept {
     | (val & MIP_SEIP)
     | ((menvcfg & MENVCFG_STCE) ? 0 : (mip & MIP_STIP))
     | (((mvien & MIP_SSIP) ? val : mip) & MIP_SSIP)
+    | (val & MIP_LCOFIP)  // a separate bit, not an alias of mip.LCOFIP
     ;
 }
 
@@ -2418,8 +2458,11 @@ bool mvip_csr_t::unlogged_write(const reg_t val) noexcept {
   if (!(state->mvien->read() & MIP_SSIP))
     state->mip->write_with_mask(MIP_SSIP, val); // mvip.SSIP is an alias of mip.SSIP when mvien.SSIP=0
 
-  const reg_t new_val = (val & MIP_SEIP) | (((state->mvien->read() & MIP_SSIP) ? val : basic_csr_t::read()) & MIP_SSIP);
-  return basic_csr_t::unlogged_write(new_val);
+  const reg_t lcofi = proc->extension_enabled_const(EXT_SMCDELEG) && proc->extension_enabled_const(EXT_SSCOFPMF) ? MIP_LCOFIP : 0;
+  const bool mvien_ssip = state->mvien->read() & MIP_SSIP;
+  const reg_t ssip = (mvien_ssip ? val : basic_csr_t::read()) & MIP_SSIP; // AIA 4.1.3
+  const reg_t seip_and_lcofi = val & (MIP_SEIP | lcofi);
+  return basic_csr_t::unlogged_write(seip_and_lcofi | ssip);
 }
 
 void mvip_csr_t::write_with_mask(const reg_t mask, const reg_t val) noexcept {
