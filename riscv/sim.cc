@@ -562,7 +562,7 @@ void sim_t::idle()
   if (done())
     return;
 
-  if (debug || ctrlc_pressed)
+  if (debug || ctrlc_pressed || next_interactive_action.has_value())
     interactive();
   else {
     if (instruction_limit.has_value()) {

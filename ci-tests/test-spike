@@ -163,6 +163,10 @@ $INSTALL/bin/spike -d --debug-cmd=$CI/show-init-pc.cmd --disable-dtb --pc=0x1234
 $INSTALL/bin/spike -d --debug-cmd=$CI/show-init-pc.cmd --disable-dtb --pcs=0:0x12345678 wfi-as-nop 2>&1 \
     | grep 0x0000000012345678 # custom PC value
 
+# test for #2689: after Ctrl-C, rs with a large count must come back to the prompt
+timeout --foreground -s INT -k 5 2 $INSTALL/bin/spike --isa=rv64i_zicsr \
+    --debug-cmd=$CI/rs-after-ctrlc.cmd wfi-as-nop 2>&1 | grep 0x0000000080000008
+
 # test for #2690
 $INSTALL/bin/spike --isa=rv64i_zicsr --wfi-as-nop -l wfi-as-nop 2>&1 | grep ">>>>  _start"
 
