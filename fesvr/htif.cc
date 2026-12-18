@@ -178,6 +178,14 @@ std::map<std::string, uint64_t> htif_t::load_payload(const std::string& payload,
   }
 }
 
+// RISC-V ELF psABI mapping symbols: $d, $x or $x<ISA>, optionally followed by .<any>
+static bool is_mapping_symbol(const std::string& name)
+{
+  return name == "$d" || name.compare(0, 3, "$d.") == 0 ||
+         name == "$x" || name.compare(0, 3, "$x.") == 0 ||
+         name.compare(0, 4, "$xrv") == 0;
+}
+
 void htif_t::load_symbols(std::map<std::string, uint64_t>& symbols)
 {
   class nop_memif_t : public memif_t {
@@ -210,6 +218,8 @@ void htif_t::load_symbols(std::map<std::string, uint64_t>& symbols)
   }
 
   for (auto i : symbols) {
+    if (is_mapping_symbol(i.first))
+      continue;
     auto it = addr2symbol.find(i.second);
     if ( it == addr2symbol.end())
       addr2symbol[i.second] = i.first;
