@@ -589,15 +589,9 @@ struct : public arg_t {
 
 struct : public arg_t {
   std::string to_string(insn_t insn) const override {
-    return std::to_string((int)insn.p_imm10csr());
+    return std::to_string((int16_t)insn.p_imm10csr() >> 6);
   }
 } p_imm10csr;
-
-struct : public arg_t {
-  std::string to_string(insn_t insn) const override {
-    return std::to_string((int)insn.p_imm10csrw());
-  }
-} p_imm10csrw;
 
 struct : public arg_t {
   std::string to_string(insn_t insn) const override {

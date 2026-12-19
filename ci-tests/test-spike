@@ -193,3 +193,18 @@ pwslli.h a0, a2, 31
 pwslai.b a0, a2, 8
 pwslai.h a0, a2, 16
 EXPECTED
+
+# PLUI prints the signed 10-bit operand before it is shifted into each lane.
+printf 'DASM(%s)\n' f100251b 71ffa51b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32ip > "$RUN/plui-rv32.out"
+diff -bu - "$RUN/plui-rv32.out" <<'EXPECTED'
+plui.h a0, 1
+plui.dh a0, -1
+EXPECTED
+
+printf 'DASM(%s)\n' f280251b f37fa51b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64ip > "$RUN/plui-rv64.out"
+diff -bu - "$RUN/plui-rv64.out" <<'EXPECTED'
+plui.w a0, -512
+plui.w a0, 511
+EXPECTED
