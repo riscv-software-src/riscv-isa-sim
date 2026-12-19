@@ -910,18 +910,20 @@ bool misa_csr_t::unlogged_write(const reg_t val) noexcept {
   adjusted_val = dependency(adjusted_val, 'V', 'D');
 
   const bool prev_h = old_misa & (1L << ('H' - 'A'));
+  const bool prev_f = old_misa & (1L << ('F' - 'A'));
   const reg_t new_misa = (adjusted_val & write_mask) | (old_misa & ~write_mask);
   const bool new_h = new_misa & (1L << ('H' - 'A'));
+  const bool new_f = new_misa & (1L << ('F' - 'A'));
   const bool new_v = proc->get_isa().has_any_vector();
 
   proc->set_extension_enable(EXT_ZCA, (new_misa & (1L << ('C' - 'A'))) || !proc->get_isa().extension_enabled('C'));
-  proc->set_extension_enable(EXT_ZCF, (new_misa & (1L << ('F' - 'A'))) && proc->extension_enabled(EXT_ZCA) && proc->get_xlen() == 32);
+  proc->set_extension_enable(EXT_ZCF, new_f && proc->extension_enabled(EXT_ZCA) && proc->get_xlen() == 32);
   proc->set_extension_enable(EXT_ZCD, (new_misa & (1L << ('D' - 'A'))) && proc->extension_enabled(EXT_ZCA));
   proc->set_extension_enable(EXT_ZCB, proc->extension_enabled(EXT_ZCA));
   proc->set_extension_enable(EXT_ZCMP, proc->extension_enabled(EXT_ZCA));
   proc->set_extension_enable(EXT_ZCMT, proc->extension_enabled(EXT_ZCA));
-  proc->set_extension_enable(EXT_ZFH, new_misa & (1L << ('F' - 'A')));
-  proc->set_extension_enable(EXT_ZFHMIN, new_misa & (1L << ('F' - 'A')));
+  proc->set_extension_enable(EXT_ZFH, new_f);
+  proc->set_extension_enable(EXT_ZFHMIN, new_f);
   proc->set_extension_enable(EXT_ZVFH, new_v && proc->get_isa().get_zvf() && proc->extension_enabled(EXT_ZFHMIN));
   proc->set_extension_enable(EXT_ZVFHMIN, new_v && proc->get_isa().get_zvf());
   proc->set_extension_enable(EXT_ZAAMO, (new_misa & (1L << ('A' - 'A'))) || !proc->get_isa().extension_enabled('A'));
@@ -937,6 +939,14 @@ bool misa_csr_t::unlogged_write(const reg_t val) noexcept {
     const reg_t new_mstatus = state->mstatus->read() & ~(MSTATUS_GVA | MSTATUS_MPV);
     state->mstatus->write(new_mstatus);
     if (state->mstatush) state->mstatush->write(new_mstatus >> 32);  // log mstatush change
+  }
+
+  // clear mstatus.FS if F has been disabled
+  if (!new_f && prev_f) {
+    state->mstatus->write(state->mstatus->read() & ~MSTATUS_FS);
+
+    if (proc->get_isa().extension_enabled('H'))
+      state->vsstatus->write(state->vsstatus->read() & ~MSTATUS_FS);
   }
 
   basic_csr_t::unlogged_write(new_misa);
