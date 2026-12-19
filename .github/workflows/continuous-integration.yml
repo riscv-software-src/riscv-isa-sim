@@ -39,6 +39,13 @@ jobs:
             ci-tests/test-spike
           done
 
+      # Test non-default configure options on the final commit only
+      - name: Test --enable-dual-endian
+        run: |
+          git checkout ${{ github.sha }}
+          ci-tests/build-spike --enable-dual-endian
+          ci-tests/test-spike
+
       # snippy test traces are too big for the console; keep them for failures
       - name: Upload snippy test traces
         if: failure()
