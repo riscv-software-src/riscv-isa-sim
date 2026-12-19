@@ -184,6 +184,20 @@ bash "$CI/test-zvl-standalone" "$INSTALL/bin/spike" \
   "$INSTALL/bin/spike-dasm" "$RUN/zvl-standalone.elf" \
   "$RUN/zvl-standalone"
 
+# PLI.H, PLI.DH and PLI.W use signed 10-bit immediates.
+printf 'DASM(%s)\n' b1ffa51b 3000a51b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32ip > "$RUN/pli-rv32.out"
+diff -bu - "$RUN/pli-rv32.out" <<'EXPECTED'
+pli.h a0, -1
+pli.dh a0, -512
+EXPECTED
+
+printf 'DASM(%s)\n' b301a51b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64ip > "$RUN/pli-rv64.out"
+diff -bu - "$RUN/pli-rv64.out" <<'EXPECTED'
+pli.w a0, -255
+EXPECTED
+
 # RV32 P widening shifts use the shift amount of the wider element.
 printf 'DASM(%s)\n' 01f6251b 03f6251b 4186251b 4306251b | \
   "$INSTALL/bin/spike-dasm" --strict --isa=rv32ip > "$RUN/widening-shifts.out"
