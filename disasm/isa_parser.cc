@@ -201,7 +201,7 @@ static const extension_info_t extension_infos[] = {
   {"zfa", 32 | 64, {EXT_ZFA}},
   {"zicbom", 32 | 64, {EXT_ZICBOM}},
   {"zicboz", 32 | 64, {EXT_ZICBOZ}},
-  {"zicbop", 32 | 64},
+  {"zicbop", 32 | 64, {EXT_ZICBOP}},
   {"ziccamoa", 32 | 64},
   {"ziccamoc", 32 | 64},
   {"zicclsm", 32 | 64, {EXT_ZICCLSM}},

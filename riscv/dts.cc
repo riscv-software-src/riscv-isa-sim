@@ -74,8 +74,14 @@ std::string make_dts(size_t insns_per_rtc_tick, size_t cpu_hz,
          "      riscv,isa = \"" << isa.get_isa_string() << "\";\n"
          "      mmu-type = \"riscv," << (isa.get_max_xlen() <= 32 ? "sv32" : "sv57") << "\";\n"
          "      riscv,pmpregions = <" << pmpregions << ">;\n"
-         "      riscv,pmpgranularity = <" << pmpgranularity << ">;\n"
-         "      clock-frequency = <" << cpu_hz << ">;\n"
+         "      riscv,pmpgranularity = <" << pmpgranularity << ">;\n";
+    if (isa.extension_enabled(EXT_ZICBOM))
+      s << "      riscv,cbom-block-size = <" << cfg->cache_blocksz << ">;\n";
+    if (isa.extension_enabled(EXT_ZICBOP))
+      s << "      riscv,cbop-block-size = <" << cfg->cache_blocksz << ">;\n";
+    if (isa.extension_enabled(EXT_ZICBOZ))
+      s << "      riscv,cboz-block-size = <" << cfg->cache_blocksz << ">;\n";
+    s << "      clock-frequency = <" << cpu_hz << ">;\n"
          "      CPU" << i << "_intc: interrupt-controller {\n"
          "        #address-cells = <2>;\n"
          "        #interrupt-cells = <1>;\n"
