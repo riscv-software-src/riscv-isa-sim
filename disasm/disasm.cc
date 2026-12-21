@@ -583,7 +583,7 @@ struct : public arg_t {
 
 struct : public arg_t {
   std::string to_string(insn_t insn) const override {
-    return std::to_string((int)insn.p_imm10csl());
+    return std::to_string(sext(insn.p_imm10csl(), 10));
   }
 } p_imm10csl;
 
