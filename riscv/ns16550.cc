@@ -109,10 +109,6 @@ void ns16550_t::update_interrupt(void)
     lsr |= UART_LSR_TEMT | UART_LSR_THRE;
   }
 
-  /*
-   * IIR reports only the highest-priority pending interrupt: received
-   * data first, then an empty transmitter.
-   */
   if ((ier & UART_IER_RDI) && (lsr & UART_LSR_DR)) {
     interrupts = UART_IIR_RDI;
   } else if ((ier & UART_IER_THRI) && (lsr & UART_LSR_TEMT)) {
