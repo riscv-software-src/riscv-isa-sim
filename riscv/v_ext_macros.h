@@ -1398,6 +1398,9 @@ VI_VX_ULOOP({ \
         early_stop = true; \
         P.VU.vl->write_raw(i); \
         break; \
+      } catch (triggers::matched_t& t) { \
+        P.VU.vstart->write(i); \
+        throw; \
       } \
       p->VU.elt<elt_width##_t>(rd_num + fn * emul, vreg_inx, true) = val; \
     } \
