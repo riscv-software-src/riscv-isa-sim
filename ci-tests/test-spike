@@ -90,6 +90,7 @@ g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-debug-wfi.cc -lriscv -
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-debug-module.cc -lriscv -o test-debug-module
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-resethaltreq-priority.cc -lriscv -o test-resethaltreq-priority
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-dret-pelp.cc -lriscv -o test-dret-pelp
+g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-large-vlen.cc -lriscv -o test-large-vlen
 
 # check that all installed headers are functional
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/testlib.cc -lriscv -o /dev/null -include $BUILD/spike/install-hdrs-list.h
@@ -104,6 +105,7 @@ timeout 10 "$INSTALL/bin/spike" --isa=rv64i_zicsr --wfi-as-nop wfi-as-nop
 "$INSTALL/bin/spike" --isa=rv64gc --mcontrol6-napot-maskmax=64 hello 2>&1 | grep "must be in \[1, 63\]"
 time $INSTALL/bin/spike --isa=rv64gc $BUILD/pk/pk hello | grep "Hello, world!  Pi is approximately 3.141588."
 time $INSTALL/bin/spike --isa=rv64gcv $BUILD/pk/pk vector-sum | grep "The sum of the first 1000 positive integers is 500500."
+time $INSTALL/bin/spike --isa=rv64gcv_zvl65536b $BUILD/pk/pk vector-sum | grep "The sum of the first 1000 positive integers is 500500."
 $INSTALL/bin/spike --log-commits --isa=rv64gc $BUILD/pk/pk atomics 2> /dev/null | grep "First atomic counter is 1000, second is 100"
 time $INSTALL/bin/spike --isa=rv64gc seip-rmw
 # reservation set size matches the explicit ZaNrs extension
@@ -128,6 +130,7 @@ LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-debug-wfi | grep "Execute
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-debug-module | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-resethaltreq-priority | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-dret-pelp | grep "Executed successfully"
+LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-large-vlen | grep "Executed successfully"
 
 echo "DTB discovery tests"
 g++ -std=c++2a -I$INSTALL/include -I$CI/dtb-discovery/devices-sample -L$INSTALL/lib  $CI/dtb-discovery/test-dtb-discovery.cc $CI/dtb-discovery/devices-sample/led-device.cc -lriscv -o test-dtb-discovery
