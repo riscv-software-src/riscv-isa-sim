@@ -617,6 +617,25 @@ struct : public arg_t {
   }
 } shamtb;
 
+// PSATI and SATI encode the saturation width minus 1
+struct : public arg_t {
+  std::string to_string(insn_t insn) const override {
+    return std::to_string((int)insn.shamth() + 1);
+  }
+} satwidthh;
+
+struct : public arg_t {
+  std::string to_string(insn_t insn) const override {
+    return std::to_string((int)insn.shamtw() + 1);
+  }
+} satwidthw;
+
+struct : public arg_t {
+  std::string to_string(insn_t insn) const override {
+    return std::to_string((int)insn.shamtd() + 1);
+  }
+} satwidthd;
+
 struct : public arg_t {
   std::string to_string(insn_t insn) const override {
     return std::to_string((int)insn.b_imm5());
@@ -2713,18 +2732,18 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DISASM_INSN("nsrli", nsrli, 0, {&xrd, &xrs1, &shamtd});
     // sslai shares opcode with psslai_w on RV64
     if (xlen_eq(32)) {
-      DISASM_INSN("sslai", sslai, 0, {&xrd, &xrs1, &shamt});
+      DISASM_INSN("sslai", sslai, 0, {&xrd, &xrs1, &shamtw});
     }
     DISASM_INSN("wslli", wslli, 0, {&xrd, &xrs1, &shamt});
     DISASM_INSN("wslai", wslai, 0, {&xrd, &xrs1, &shamt});
     if (xlen_eq(64)) {
-      DISASM_INSN("sati", sati, 0, {&xrd, &xrs1, &shamt});
+      DISASM_INSN("sati", sati, 0, {&xrd, &xrs1, &satwidthd});
       DISASM_INSN("usati", usati, 0, {&xrd, &xrs1, &shamt});
       DISASM_INSN("srari", srari, 0, {&xrd, &xrs1, &shamt});
     } else {
-      DISASM_INSN("sati", sati_rv32, 0, {&xrd, &xrs1, &shamt});
-      DISASM_INSN("usati", usati_rv32, 0, {&xrd, &xrs1, &shamt});
-      DISASM_INSN("srari", srari_rv32, 0, {&xrd, &xrs1, &shamt});
+      DISASM_INSN("sati", sati_rv32, 0, {&xrd, &xrs1, &satwidthw});
+      DISASM_INSN("usati", usati_rv32, 0, {&xrd, &xrs1, &shamtw});
+      DISASM_INSN("srari", srari_rv32, 0, {&xrd, &xrs1, &shamtw});
     }
 
     // Packed R-type instructions (rd, rs1, rs2) - RV32/RV64 common
@@ -2953,9 +2972,9 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DISASM_INSN("psrari.h", psrari_h, 0, {&xrd, &xrs1, &shamth});
     DISASM_INSN("psrari.dh", psrari_dh, 0, {&xrd_p, &xrs1_p, &shamth});
     DISASM_INSN("psrari.dw", psrari_dw, 0, {&xrd_p, &xrs1_p, &shamtw});
-    DISASM_INSN("psati.h", psati_h, 0, {&xrd, &xrs1, &shamth});
-    DISASM_INSN("psati.dh", psati_dh, 0, {&xrd_p, &xrs1_p, &shamth});
-    DISASM_INSN("psati.dw", psati_dw, 0, {&xrd_p, &xrs1_p, &shamtw});
+    DISASM_INSN("psati.h", psati_h, 0, {&xrd, &xrs1, &satwidthh});
+    DISASM_INSN("psati.dh", psati_dh, 0, {&xrd_p, &xrs1_p, &satwidthh});
+    DISASM_INSN("psati.dw", psati_dw, 0, {&xrd_p, &xrs1_p, &satwidthw});
     DISASM_INSN("pusati.h", pusati_h, 0, {&xrd, &xrs1, &shamth});
     DISASM_INSN("pusati.dh", pusati_dh, 0, {&xrd_p, &xrs1_p, &shamth});
     DISASM_INSN("pusati.dw", pusati_dw, 0, {&xrd_p, &xrs1_p, &shamtw});
@@ -3266,7 +3285,7 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
       DISASM_INSN("psrai.w", psrai_w, 0, {&xrd, &xrs1, &shamtw});
       DISASM_INSN("psrli.w", psrli_w, 0, {&xrd, &xrs1, &shamtw});
       DISASM_INSN("psrari.w", psrari_w, 0, {&xrd, &xrs1, &shamtw});
-      DISASM_INSN("psati.w", psati_w, 0, {&xrd, &xrs1, &shamtw});
+      DISASM_INSN("psati.w", psati_w, 0, {&xrd, &xrs1, &satwidthw});
       DISASM_INSN("pusati.w", pusati_w, 0, {&xrd, &xrs1, &shamtw});
       DISASM_INSN("psslai.w", psslai_w, 0, {&xrd, &xrs1, &shamtw});
 

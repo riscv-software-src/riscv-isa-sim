@@ -246,3 +246,25 @@ diff -bu - "$RUN/wzip-rv32.out" <<'EXPECTED'
 wzip8p a0, a1, a2
 wzip16p a0, a1, a2
 EXPECTED
+
+# SATI and PSATI print the saturation width, which is encoded minus 1.
+printf 'DASM(%s)\n' e406451b e7f6451b e1f6451b e3f6451b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64ip > "$RUN/sati-rv64.out"
+diff -bu - "$RUN/sati-rv64.out" <<'EXPECTED'
+sati a0, a2, 1
+sati a0, a2, 64
+psati.h a0, a2, 16
+psati.w a0, a2, 32
+EXPECTED
+
+# On RV32 these have a 5-bit immediate, and bit 25 is part of the opcode.
+printf 'DASM(%s)\n' e3f6451b a3f6451b d3f6451b d3f6251b 61f6e51b 63f6e51b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32ip > "$RUN/sati-rv32.out"
+diff -bu - "$RUN/sati-rv32.out" <<'EXPECTED'
+sati a0, a2, 32
+usati a0, a2, 31
+srari a0, a2, 31
+sslai a0, a2, 31
+psati.dh a0, a2, 16
+psati.dw a0, a2, 32
+EXPECTED
