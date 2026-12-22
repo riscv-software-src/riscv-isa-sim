@@ -366,7 +366,7 @@ void isa_parser_t::add_extension(const std::string& ext_str, const char* str)
     } catch (std::logic_error& e) {
       new_vlen = 0;
     }
-    if ((new_vlen & (new_vlen - 1)) != 0 || new_vlen < 32 || ext_str.back() != 'b')
+    if ((new_vlen & (new_vlen - 1)) != 0 || new_vlen < 32 || new_vlen > 65536 || ext_str.back() != 'b')
       bad_isa_string(str, ("Invalid Zvl string: " + ext_str).c_str());
     vlen = std::max(vlen, new_vlen);
   } else if (!ext_str.empty() && ext_str[0] == 'x') {
@@ -474,10 +474,6 @@ isa_parser_t::isa_parser_t(const char* str, const char *priv)
 		     "extensions are incompatible with WORDS_BIGENDIAN setups.");
   }
 #endif
-
-  if (vlen > 4096) {
-    bad_isa_string(str, "Spike does not support VLEN > 4096");
-  }
 
   if (reg_t te = get_te(); te > vlen / 4) {
     bad_isa_string(str, ("'Zvt" + std::to_string(te) + "t' requires VLEN >= " +

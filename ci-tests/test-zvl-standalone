@@ -35,13 +35,27 @@ check_disasm() {
 }
 
 check_runtime rv64i_zvl128b yes 22
+check_runtime rv64i_zvl65536b yes 22
 check_runtime rv64i_zve32x_zvl128b no 11
 check_runtime rv64iv_zvl128b no 11
+check_runtime rv64iv_zvl65536b no 11
 check_runtime rv64i yes 22
 
 check_disasm rv64i_zvl128b unknown
+check_disasm rv64i_zvl65536b unknown
 check_disasm rv64i_zve32x_zvl128b vsetivli
 check_disasm rv64iv_zvl128b vsetivli
+check_disasm rv64iv_zvl65536b vsetivli
 check_disasm rv64i unknown
+
+if "$SPIKE" --isa=rv64gcv_zvl131072b "$ELF" >"$OUT/invalid-v-zvl.log" 2>&1; then
+  exit 1
+fi
+grep -Fq "Invalid Zvl string: zvl131072b" "$OUT/invalid-v-zvl.log"
+
+if "$SPIKE" --isa=rv64i_zvl131072b "$ELF" >"$OUT/invalid-i-zvl.log" 2>&1; then
+  exit 1
+fi
+grep -Fq "Invalid Zvl string: zvl131072b" "$OUT/invalid-i-zvl.log"
 
 echo "standalone Zvl regression passed"
