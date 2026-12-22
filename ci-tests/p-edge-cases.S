@@ -6,6 +6,7 @@
 #define PSSHLR_WS .word 0xbac5a51b  /* RV64 */
 #define SHLR      .word 0xbec5a51b  /* RV64 */
 #define SSHLR     .word 0xbac5a51b  /* RV32 */
+#define SSH1SADD  .word 0xb2c5a53b  /* RV32 */
 
 #define TEST(insn, rs1, rs2, expected) \
   li a1, rs1; \
@@ -39,6 +40,11 @@ _start:
   TEST(SSHLR, 0x80000000, -32, 1)
   TEST(SSHLR, 0x80000000, -33, 0)
   TEST(SSHLR, 0xffffffff, -128, 0)
+
+  # ssh1sadd saturates the doubled rs1 before adding rs2.
+  TEST(SSH1SADD, 0x3fffffff, -1, 0x7ffffffd)
+  TEST(SSH1SADD, 0x40000000, -1, 0x7ffffffe)
+  TEST(SSH1SADD, 0xbfffffff, 1, 0x80000001)
 #endif
 
   li t1, 1
