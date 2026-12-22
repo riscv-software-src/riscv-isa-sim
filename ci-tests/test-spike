@@ -222,3 +222,24 @@ diff -bu - "$RUN/plui-rv64.out" <<'EXPECTED'
 plui.w a0, -512
 plui.w a0, 511
 EXPECTED
+
+# Zip and unzip instructions take rs2 as well as rs1.
+printf 'DASM(%s)\n' f0c5a53b f4c5a53b f2c5a53b f6c5a53b e0c5a53b e4c5a53b e2c5a53b e6c5a53b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64ip > "$RUN/zip-rv64.out"
+diff -bu - "$RUN/zip-rv64.out" <<'EXPECTED'
+zip8p a0, a1, a2
+zip8hp a0, a1, a2
+zip16p a0, a1, a2
+zip16hp a0, a1, a2
+unzip8p a0, a1, a2
+unzip8hp a0, a1, a2
+unzip16p a0, a1, a2
+unzip16hp a0, a1, a2
+EXPECTED
+
+printf 'DASM(%s)\n' 78c5a51b 7ac5a51b | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32ip > "$RUN/wzip-rv32.out"
+diff -bu - "$RUN/wzip-rv32.out" <<'EXPECTED'
+wzip8p a0, a1, a2
+wzip16p a0, a1, a2
+EXPECTED

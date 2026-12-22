@@ -675,12 +675,6 @@ static void NOINLINE add_rtype_rdp_insn(disassembler_t* d, const char* name, uin
   d->add_insn(new disasm_insn_t(name, match, mask, {&xrd_p, &xrs1, &xrs2}));
 }
 
-// Type 1 variant: rdp + rs1 only (for unary widening ops)
-static void NOINLINE add_r1type_rdp_insn(disassembler_t* d, const char* name, uint32_t match, uint32_t mask)
-{
-  d->add_insn(new disasm_insn_t(name, match, mask, {&xrd_p, &xrs1}));
-}
-
 // Type 1 variant: rdp + rs1 + imm (for widening immediate ops)
 // Type 2: rs1p only (narrowing: source is pair, result is normal reg)
 static void NOINLINE add_rtype_rs1p_insn(disassembler_t* d, const char* name, uint32_t match, uint32_t mask)
@@ -1019,7 +1013,6 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   #define DEFINE_ITYPE_SHIFT(code) if (xlen_eq(64)) { add_itype_shift_insn(this, #code, match_##code, mask_##code); } else { DEFINE_ITYPE_SHIFTW(code) }
   // RV32 P-extension register pair macros
   #define DEFINE_RTYPE_RDP(code) add_rtype_rdp_insn(this, #code, match_##code, mask_##code);
-  #define DEFINE_R1TYPE_RDP(code) add_r1type_rdp_insn(this, #code, match_##code, mask_##code);
   #define DEFINE_ITYPE_RDP(code) add_itype_rdp_insn(this, #code, match_##code, mask_##code);
   #define DEFINE_ITYPE_SHIFT_RDP(code) add_itype_shift_rdp_insn(this, #code, match_##code, mask_##code);
   #define DEFINE_RTYPE_RS1P(code) add_rtype_rs1p_insn(this, #code, match_##code, mask_##code);
@@ -3097,15 +3090,15 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_RTYPE(pm4addasu_b);
 
     // Zip/Unzip instructions
-    DEFINE_R1TYPE(zip8p);
-    DEFINE_R1TYPE(zip8hp);
-    DEFINE_R1TYPE(unzip8p);
-    DEFINE_R1TYPE(unzip8hp);
-    DEFINE_R1TYPE(unzip16p);
-    DEFINE_R1TYPE(unzip16hp);
+    DEFINE_RTYPE(zip8p);
+    DEFINE_RTYPE(zip8hp);
+    DEFINE_RTYPE(unzip8p);
+    DEFINE_RTYPE(unzip8hp);
+    DEFINE_RTYPE(unzip16p);
+    DEFINE_RTYPE(unzip16hp);
     // Type 1: rdp - Widening zip (pair result)
-    DEFINE_R1TYPE_RDP(wzip8p);
-    DEFINE_R1TYPE_RDP(wzip16p);
+    DEFINE_RTYPE_RDP(wzip8p);
+    DEFINE_RTYPE_RDP(wzip16p);
 
     // mqwacc instructions - Type 1: rdp (widened 64-bit result)
     DEFINE_RTYPE_RDP(mqwacc);
@@ -3265,8 +3258,8 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
       // R1-type packed word-sized unary instructions
       DEFINE_R1TYPE(psext_w_b);
       DEFINE_R1TYPE(psext_w_h);
-      DEFINE_R1TYPE(zip16p);
-      DEFINE_R1TYPE(zip16hp);
+      DEFINE_RTYPE(zip16p);
+      DEFINE_RTYPE(zip16hp);
 
       // Packed I-type with shamt (word-sized) - share opcode with RV32 scalar
       DISASM_INSN("pslli.w", pslli_w, 0, {&xrd, &xrs1, &shamtw});
