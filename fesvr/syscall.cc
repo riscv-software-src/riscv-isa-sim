@@ -162,6 +162,8 @@ syscall_t::syscall_t(htif_t* htif)
   table[46] = &syscall_t::sys_ftruncate;
   table[48] = &syscall_t::sys_faccessat;
   table[49] = &syscall_t::sys_chdir;
+  table[52] = &syscall_t::sys_fchmod;
+  table[53] = &syscall_t::sys_fchmodat;
   table[56] = &syscall_t::sys_openat;
   table[57] = &syscall_t::sys_close;
   table[62] = &syscall_t::sys_lseek;
@@ -442,6 +444,19 @@ reg_t syscall_t::sys_faccessat(reg_t dirfd, reg_t pname, reg_t len, reg_t mode, 
   if (reg_t err = read_path(memif, pname, len, name))
     return err;
   return sysret_errno(AT_SYSCALL(faccessat, dirfd, name.data(), mode, 0));
+}
+
+reg_t syscall_t::sys_fchmod(reg_t fd, reg_t mode, reg_t a2, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
+{
+  return sysret_errno(fchmod(fds.lookup(fd), mode));
+}
+
+reg_t syscall_t::sys_fchmodat(reg_t dirfd, reg_t pname, reg_t len, reg_t mode, reg_t a4, reg_t a5, reg_t a6)
+{
+  std::vector<char> name;
+  if (reg_t err = read_path(memif, pname, len, name))
+    return err;
+  return sysret_errno(AT_SYSCALL(fchmodat, dirfd, name.data(), mode, 0));
 }
 
 reg_t syscall_t::sys_renameat(reg_t odirfd, reg_t popath, reg_t olen, reg_t ndirfd, reg_t pnpath, reg_t nlen, reg_t a6)
