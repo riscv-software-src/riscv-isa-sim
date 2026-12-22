@@ -109,14 +109,10 @@ void ns16550_t::update_interrupt(void)
     lsr |= UART_LSR_TEMT | UART_LSR_THRE;
   }
 
-  /* Data ready and rcv interrupt enabled ? */
   if ((ier & UART_IER_RDI) && (lsr & UART_LSR_DR)) {
-    interrupts |= UART_IIR_RDI;
-  }
-
-  /* Transmitter empty and interrupt enabled ? */
-  if ((ier & UART_IER_THRI) && (lsr & UART_LSR_TEMT)) {
-    interrupts |= UART_IIR_THRI;
+    interrupts = UART_IIR_RDI;
+  } else if ((ier & UART_IER_THRI) && (lsr & UART_LSR_TEMT)) {
+    interrupts = UART_IIR_THRI;
   }
 
   /* Now update the interrup line, if necessary */
