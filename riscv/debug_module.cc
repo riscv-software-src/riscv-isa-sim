@@ -1292,7 +1292,8 @@ bool debug_module_t::dmi_write(unsigned address, uint32_t value)
         return true;
 
       case DM_COMMAND:
-        command = value;
+        if (abstractcs.cmderr == CMDERR_NONE)
+          command = value;
         return perform_abstract_command();
 
       case DM_HAWINDOWSEL:
