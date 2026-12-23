@@ -762,6 +762,10 @@ bool mnstatus_csr_t::unlogged_write(const reg_t val) noexcept {
   // NMIE can be set but not cleared
   const reg_t new_mnstatus = (read() & MNSTATUS_NMIE) | (adjusted_val & mask);
 
+  // NMIE = 0 makes the hart behave as though mstatus.MPRV were clear
+  if ((new_mnstatus ^ read()) & MNSTATUS_NMIE)
+    proc->get_mmu()->flush_tlb();
+
   return basic_csr_t::unlogged_write(new_mnstatus);
 }
 
