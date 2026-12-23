@@ -16,6 +16,11 @@
 #include <iostream>
 #include <algorithm>
 #define RISCV_AT_FDCWD -100
+#define RISCV_AT_SYMLINK_NOFOLLOW 0x100
+#define RISCV_AT_REMOVEDIR        0x200
+#define RISCV_AT_SYMLINK_FOLLOW   0x400
+#define RISCV_AT_NO_AUTOMOUNT     0x800
+#define RISCV_AT_EMPTY_PATH       0x1000
 
 #ifdef __GNUC__
 # pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -401,8 +406,28 @@ reg_t syscall_t::sys_fstatat(reg_t dirfd, reg_t pname, reg_t len, reg_t pbuf, re
   if (reg_t err = read_path(memif, pname, len, name))
     return err;
 
+  int host_flags = 0;
+  if (flags & RISCV_AT_SYMLINK_NOFOLLOW) {
+    host_flags |= AT_SYMLINK_NOFOLLOW;
+    flags &= ~reg_t(RISCV_AT_SYMLINK_NOFOLLOW);
+  }
+#ifdef AT_NO_AUTOMOUNT
+  if (flags & RISCV_AT_NO_AUTOMOUNT) {
+    host_flags |= AT_NO_AUTOMOUNT;
+    flags &= ~reg_t(RISCV_AT_NO_AUTOMOUNT);
+  }
+#endif
+#ifdef AT_EMPTY_PATH
+  if (flags & RISCV_AT_EMPTY_PATH) {
+    host_flags |= AT_EMPTY_PATH;
+    flags &= ~reg_t(RISCV_AT_EMPTY_PATH);
+  }
+#endif
+  if (flags != 0)
+    return -EINVAL;
+
   struct stat buf;
-  reg_t ret = sysret_errno(AT_SYSCALL(fstatat, dirfd, name.data(), &buf, flags));
+  reg_t ret = sysret_errno(AT_SYSCALL(fstatat, dirfd, name.data(), &buf, host_flags));
   if (ret == 0)
   {
     riscv_stat rbuf(buf, htif);
@@ -437,9 +462,24 @@ reg_t syscall_t::sys_linkat(reg_t odirfd, reg_t poname, reg_t olen, reg_t ndirfd
     return err;
   if (reg_t err = read_path(memif, pnname, nlen, nname))
     return err;
+
+  int host_flags = 0;
+  if (flags & RISCV_AT_SYMLINK_FOLLOW) {
+    host_flags |= AT_SYMLINK_FOLLOW;
+    flags &= ~reg_t(RISCV_AT_SYMLINK_FOLLOW);
+  }
+#ifdef AT_EMPTY_PATH
+  if (flags & RISCV_AT_EMPTY_PATH) {
+    host_flags |= AT_EMPTY_PATH;
+    flags &= ~reg_t(RISCV_AT_EMPTY_PATH);
+  }
+#endif
+  if (flags != 0)
+    return -EINVAL;
+
   return sysret_errno(linkat(fds.lookup(odirfd), int(odirfd) == RISCV_AT_FDCWD ? do_chroot(oname.data()).c_str() : oname.data(),
                              fds.lookup(ndirfd), int(ndirfd) == RISCV_AT_FDCWD ? do_chroot(nname.data()).c_str() : nname.data(),
-                             flags));
+                             host_flags));
 }
 
 reg_t syscall_t::sys_unlinkat(reg_t dirfd, reg_t pname, reg_t len, reg_t flags, reg_t a4, reg_t a5, reg_t a6)
@@ -447,7 +487,16 @@ reg_t syscall_t::sys_unlinkat(reg_t dirfd, reg_t pname, reg_t len, reg_t flags, 
   std::vector<char> name;
   if (reg_t err = read_path(memif, pname, len, name))
     return err;
-  return sysret_errno(AT_SYSCALL(unlinkat, dirfd, name.data(), flags));
+
+  int host_flags = 0;
+  if (flags & RISCV_AT_REMOVEDIR) {
+    host_flags |= AT_REMOVEDIR;
+    flags &= ~reg_t(RISCV_AT_REMOVEDIR);
+  }
+  if (flags != 0)
+    return -EINVAL;
+
+  return sysret_errno(AT_SYSCALL(unlinkat, dirfd, name.data(), host_flags));
 }
 
 reg_t syscall_t::sys_mkdirat(reg_t dirfd, reg_t pname, reg_t len, reg_t mode, reg_t a4, reg_t a5, reg_t a6)
