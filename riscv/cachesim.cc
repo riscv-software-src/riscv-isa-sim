@@ -215,7 +215,14 @@ fa_cache_sim_t::fa_cache_sim_t(size_t ways, size_t linesz, const char* name)
 uint64_t* fa_cache_sim_t::check_tag(uint64_t addr)
 {
   auto it = tags.find(addr >> idx_shift);
-  return it == tags.end() ? NULL : &it->second;
+  if (it == tags.end())
+    return NULL;
+  if (!(it->second & VALID)) {
+    // clean_invalidate() only clears VALID, so free the way here.
+    tags.erase(it);
+    return NULL;
+  }
+  return &it->second;
 }
 
 uint64_t fa_cache_sim_t::victimize(uint64_t addr)
