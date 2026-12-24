@@ -26,6 +26,8 @@
 #define NS16550_REG_SHIFT  0
 #define NS16550_REG_IO_WIDTH 1
 #define NS16550_INTERRUPT_ID 1
+#define IOPMP_BASE         0x10200000
+#define IOPMP_INTERRUPT_ID 13
 #define EXT_IO_BASE        0x40000000
 #define DRAM_BASE          0x80000000
 #define DEBUG_START        0x0

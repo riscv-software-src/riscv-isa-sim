@@ -96,6 +96,7 @@ private:
   std::vector<std::shared_ptr<abstract_device_t>> devices;
   std::shared_ptr<clint_t> clint;
   std::shared_ptr<plic_t> plic;
+  std::shared_ptr<iopmp_t> iopmp;
   bus_t bus;
   log_file_t log_file;
 
@@ -125,6 +126,8 @@ private:
   // memory-mapped I/O routines
   bool mmio_load(reg_t paddr, size_t len, uint8_t* bytes) override;
   bool mmio_store(reg_t paddr, size_t len, const uint8_t* bytes) override;
+  bool iopmp_ok(const processor_t* proc, reg_t paddr, size_t len, access_type type, bool amo) override;
+  bool iopmp_homogeneous(const processor_t* proc, reg_t paddr, size_t len) override;
   void set_rom();
   void set_pc_to_entry_point();
 
