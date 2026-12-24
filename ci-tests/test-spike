@@ -74,6 +74,14 @@ for xlen in 32 64; do
     -o p-edge-cases-rv$xlen "$CI/p-edge-cases.S"
 done
 
+for xlen in 32 64; do
+  $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie \
+    -march=rv${xlen}gc -mabi=$(test $xlen -eq 64 && echo lp64d || echo ilp32d) \
+    -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
+    -Wl,--section-start=.tohost=0x81000000 \
+    -o plic-contexts-rv$xlen "$CI/plic-contexts.S"
+done
+
 $HOST-gcc -nostdlib -nostartfiles -static -no-pie -fno-pie -ffreestanding \
   -mcmodel=medany -O2 -march=rv64gcv -mabi=lp64d \
   -Wl,--build-id=none -Wl,-Ttext-segment=0x80000000 \
@@ -127,6 +135,9 @@ for xlen in 32 64; do
 done
 for xlen in 32 64; do
   $INSTALL/bin/spike --isa=rv${xlen}gcp p-edge-cases-rv$xlen
+done
+for xlen in 32 64; do
+  $INSTALL/bin/spike --isa=rv${xlen}gc plic-contexts-rv$xlen
 done
 time $INSTALL/bin/spike --isa=rv64gcv_zvfbfmin_zvfofp8min zvfofp8min
 bash $CI/test-mnret-double-trap $INSTALL/bin/spike $RUN/mnret-double-trap

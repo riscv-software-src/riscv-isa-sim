@@ -146,6 +146,7 @@ class plic_t : public abstract_device_t, public abstract_interrupt_controller_t 
   uint32_t level[PLIC_MAX_DEVICES/32];
   uint32_t context_best_pending(const plic_context_t *c);
   void context_update(const plic_context_t *context);
+  void update_all_contexts();
   uint32_t context_claim(plic_context_t *c);
   bool priority_read(reg_t offset, uint32_t *val);
   bool priority_write(reg_t offset, uint32_t val);

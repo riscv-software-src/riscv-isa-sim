@@ -93,15 +93,18 @@ uint32_t plic_t::context_best_pending(const plic_context_t *c)
   uint32_t best_id = 0;
 
   for (uint32_t i = 0; i < num_ids_word; i++) {
-    if (!c->pending[i]) {
+    // Once any context claims an interrupt, no other context can claim it
+    // until it is completed.
+    uint32_t pending = c->pending[i];
+    for (const auto& context : contexts)
+      pending &= ~context.claimed[i];
+    if (!pending) {
       continue;
     }
 
     for (uint32_t j = 0; j < 32; j++) {
       uint32_t id = i * 32 + j;
-      if ((num_ids <= id) ||
-          !(c->pending[i] & (1 << j)) ||
-          (c->claimed[i] & (1 << j))) {
+      if ((num_ids <= id) || !(pending & (1 << j))) {
         continue;
       }
 
@@ -133,6 +136,12 @@ void plic_t::context_update(const plic_context_t *c)
   c->proc->state.mip->backdoor_write_with_mask(mask, best_id ? mask : 0);
 }
 
+void plic_t::update_all_contexts()
+{
+  for (const auto& context : contexts)
+    context_update(&context);
+}
+
 uint32_t plic_t::context_claim(plic_context_t *c)
 {
   uint32_t best_id = context_best_pending(c);
@@ -143,7 +152,7 @@ uint32_t plic_t::context_claim(plic_context_t *c)
     c->claimed[best_id_word] |= best_id_mask;
   }
 
-  context_update(c);
+  update_all_contexts();
   return best_id;
 }
 
@@ -231,7 +240,7 @@ bool plic_t::context_enable_write(plic_context_t *c,
     }
   }
 
-  context_update(c);
+  update_all_contexts();
   return true;
 }
 
@@ -270,7 +279,9 @@ bool plic_t::context_write(plic_context_t *c,
       uint32_t id_mask = 1 << (val % 32);
       if ((val < num_ids) &&
           (c->enable[id_word] & id_mask)) {
-        c->claimed[id_word] &= ~id_mask;
+        // Any context with the source enabled may complete it.
+        for (auto& context : contexts)
+          context.claimed[id_word] &= ~id_mask;
         update = true;
       }
       break;
@@ -281,7 +292,7 @@ bool plic_t::context_write(plic_context_t *c,
   };
 
   if (update) {
-    context_update(c);
+    update_all_contexts();
   }
 
   return ret;
@@ -321,7 +332,6 @@ void plic_t::set_interrupt_level(uint32_t id, int lvl)
         c->pending_priority[id] = 0;
       }
       context_update(c);
-      break;
     }
   }
 }
