@@ -1123,6 +1123,12 @@ bool debug_module_t::perform_abstract_memory_access() {
     return true;
   }
 
+  // arg0 and arg1 are each XLEN bits wide, so they need 2 * XLEN bits of data.
+  if (2 * xlen / 8 > dmdata.size()) {
+    abstractcs.cmderr = CMDERR_NOTSUP;
+    return true;
+  }
+
   unsigned offset = 0;
   aam_emit_prologue(aamvirtual, offset);
   is_write ? aam_emit_memory_write(xlen, aamsize, aampostincrement, offset)
