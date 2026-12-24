@@ -238,6 +238,7 @@ class debug_module_t : public abstract_device_t
     bool abstract_command_completed;
     unsigned rti_remaining;
 
+    bool hartsel_exists() const;
     size_t selected_hart_id() const;
     hart_debug_state_t& selected_hart_state();
 

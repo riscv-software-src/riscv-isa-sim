@@ -288,7 +288,7 @@ bool debug_module_t::store(reg_t addr, size_t len, const uint8_t* bytes)
         }
       }
     }
-    if (selected_hart_id() == id) {
+    if (hartsel_exists() && selected_hart_id() == id) {
       if (0 == (debug_rom_flags[id] & (1 << DEBUG_ROM_FLAG_GO))) {
         abstract_command_completed = true;
       }
@@ -350,7 +350,8 @@ uint32_t debug_module_t::read32(uint8_t *memory, unsigned int index)
 
 bool debug_module_t::hart_selected(unsigned hartid) const
 {
-  return hartid == selected_hart_id() || (dmcontrol.hasel && hart_array_mask[hartid]);
+  return (hartsel_exists() && hartid == selected_hart_id()) ||
+         (dmcontrol.hasel && hart_array_mask[hartid]);
 }
 
 unsigned debug_module_t::sb_access_bits()
@@ -598,7 +599,16 @@ bool debug_module_t::dmi_read(unsigned address, uint32_t *value)
           // We don't allow selecting non-existent harts through
           // hart_array_mask, so the only way it's possible is by writing a
           // non-existent hartsel.
-          dmstatus.anynonexistant = dmcontrol.hartsel >= sim->get_cfg().nprocs();
+          dmstatus.anynonexistant = !hartsel_exists();
+          if (dmstatus.anynonexistant) {
+            // A nonexistent hart is selected, so not all selected harts are
+            // halted, running, unavailable, resumed or reset.
+            dmstatus.allhalted = false;
+            dmstatus.allrunning = false;
+            dmstatus.allunavail = false;
+            dmstatus.allresumeack = false;
+            allhavereset = false;
+          }
 
           result = set_field(result, DM_DMSTATUS_IMPEBREAK,
               dmstatus.impebreak);
@@ -727,7 +737,8 @@ bool debug_module_t::dmi_read(unsigned address, uint32_t *value)
         result = challenge;
         break;
       case DM_DMCS2:
-        result = set_field(result, DM_DMCS2_GROUP, selected_hart_state().haltgroup);
+        if (hartsel_exists())
+          result = set_field(result, DM_DMCS2_GROUP, selected_hart_state().haltgroup);
         break;
       case DM_CUSTOM:
         for (unsigned i = 0; i < sizeof(hart_available_state) / sizeof(*hart_available_state); i++) {
@@ -823,7 +834,7 @@ bool debug_module_t::perform_abstract_command()
     abstractcs.cmderr = CMDERR_BUSY;
     return true;
   }
-  if (!hart_available(dmcontrol.hartsel)) {
+  if (!hartsel_exists() || !hart_available(dmcontrol.hartsel)) {
     abstractcs.cmderr = CMDERR_HALTRESUME;
     return true;
   }
@@ -1258,7 +1269,9 @@ bool debug_module_t::dmi_write(unsigned address, uint32_t value)
           dmcontrol.hartsel = get_field(value, DM_DMCONTROL_HARTSELHI) <<
             DM_DMCONTROL_HARTSELLO_LENGTH;
           dmcontrol.hartsel |= get_field(value, DM_DMCONTROL_HARTSELLO);
-          dmcontrol.hartsel = std::min(size_t(dmcontrol.hartsel), sim->get_cfg().nprocs() - 1);
+          // hartsel has HARTSELLEN bits. Indexes that fit but have no hart
+          // select a nonexistent hart.
+          dmcontrol.hartsel &= (1U << field_width(sim->get_cfg().nprocs())) - 1;
           for (const auto& [hart_id, hart] : sim->get_harts()) {
             if (hart_selected(hart_id)) {
               if (get_field(value, DM_DMCONTROL_ACKHAVERESET)) {
@@ -1433,6 +1446,11 @@ void debug_module_t::proc_reset(unsigned id)
 hart_debug_state_t& debug_module_t::selected_hart_state()
 {
   return hart_state[selected_hart_id()];
+}
+
+bool debug_module_t::hartsel_exists() const
+{
+  return dmcontrol.hartsel < sim->get_cfg().nprocs();
 }
 
 size_t debug_module_t::selected_hart_id() const
