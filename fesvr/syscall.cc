@@ -22,6 +22,26 @@
 #define RISCV_AT_NO_AUTOMOUNT     0x800
 #define RISCV_AT_EMPTY_PATH       0x1000
 
+#define RISCV_O_ACCMODE    00000003
+#define RISCV_O_RDONLY     00000000
+#define RISCV_O_WRONLY     00000001
+#define RISCV_O_RDWR       00000002
+#define RISCV_O_CREAT      00000100
+#define RISCV_O_EXCL       00000200
+#define RISCV_O_NOCTTY     00000400
+#define RISCV_O_TRUNC      00001000
+#define RISCV_O_APPEND     00002000
+#define RISCV_O_NONBLOCK   00004000
+#define RISCV_O_DSYNC      00010000
+#define RISCV_O_ASYNC      00020000
+#define RISCV_O_DIRECT     00040000
+#define RISCV_O_LARGEFILE  00100000
+#define RISCV_O_DIRECTORY  00200000
+#define RISCV_O_NOFOLLOW   00400000
+#define RISCV_O_NOATIME    01000000
+#define RISCV_O_CLOEXEC    02000000
+#define RISCV_O_SYNC       04010000
+
 #ifdef __GNUC__
 # pragma GCC diagnostic ignored "-Wunused-parameter"
 #endif
@@ -338,13 +358,114 @@ reg_t syscall_t::sys_fstat(reg_t fd, reg_t pbuf, reg_t a2, reg_t a3, reg_t a4, r
   return ret;
 }
 
+static constexpr struct {
+  reg_t riscv;
+  int host;
+} open_flag_map[] = {
+  {RISCV_O_CREAT,     O_CREAT},
+  {RISCV_O_EXCL,      O_EXCL},
+  {RISCV_O_NOCTTY,    O_NOCTTY},
+  {RISCV_O_TRUNC,     O_TRUNC},
+  {RISCV_O_APPEND,    O_APPEND},
+  {RISCV_O_NONBLOCK,  O_NONBLOCK},
+  {RISCV_O_SYNC,      O_SYNC},
+#ifdef O_DSYNC
+  {RISCV_O_DSYNC,     O_DSYNC},
+#endif
+#ifdef O_ASYNC
+  {RISCV_O_ASYNC,     O_ASYNC},
+#endif
+#ifdef O_DIRECT
+  {RISCV_O_DIRECT,    O_DIRECT},
+#endif
+#ifdef O_LARGEFILE
+  {RISCV_O_LARGEFILE, O_LARGEFILE},
+#endif
+#ifdef O_DIRECTORY
+  {RISCV_O_DIRECTORY, O_DIRECTORY},
+#endif
+#ifdef O_NOFOLLOW
+  {RISCV_O_NOFOLLOW,  O_NOFOLLOW},
+#endif
+#ifdef O_NOATIME
+  {RISCV_O_NOATIME,   O_NOATIME},
+#endif
+#ifdef O_CLOEXEC
+  {RISCV_O_CLOEXEC,   O_CLOEXEC},
+#endif
+};
+
+static constexpr bool open_flags_need_translation()
+{
+  if (RISCV_O_ACCMODE != O_ACCMODE || RISCV_O_RDONLY != O_RDONLY ||
+      RISCV_O_WRONLY != O_WRONLY || RISCV_O_RDWR != O_RDWR)
+    return true;
+  for (const auto& m : open_flag_map)
+    if (m.riscv != static_cast<reg_t>(m.host))
+      return true;
+  return false;
+}
+
+static int to_host_open_flags(reg_t flags)
+{
+  if constexpr (!open_flags_need_translation())
+    return flags;
+
+  int host_flags = 0;
+  switch (flags & RISCV_O_ACCMODE)
+  {
+    case RISCV_O_RDONLY: host_flags |= O_RDONLY; break;
+    case RISCV_O_WRONLY: host_flags |= O_WRONLY; break;
+    case RISCV_O_RDWR:   host_flags |= O_RDWR;   break;
+  }
+  for (const auto& m : open_flag_map)
+  {
+    if ((flags & m.riscv) == m.riscv)
+    {
+      host_flags |= m.host;
+      flags &= ~m.riscv;
+    }
+  }
+  return host_flags;
+}
+
+static reg_t from_host_open_flags(int flags)
+{
+  if constexpr (!open_flags_need_translation())
+    return flags;
+
+  reg_t riscv_flags = 0;
+  switch (flags & O_ACCMODE)
+  {
+    case O_RDONLY: riscv_flags |= RISCV_O_RDONLY; break;
+    case O_WRONLY: riscv_flags |= RISCV_O_WRONLY; break;
+    case O_RDWR:   riscv_flags |= RISCV_O_RDWR;   break;
+  }
+  for (const auto& m : open_flag_map)
+  {
+    if ((flags & m.host) == m.host)
+    {
+      riscv_flags |= m.riscv;
+      flags &= ~m.host;
+    }
+  }
+  return riscv_flags;
+}
+
 reg_t syscall_t::sys_fcntl(reg_t fd, reg_t cmd, reg_t arg, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
 {
   // Pass through only commands whose argument is a plain integer; others,
   // such as F_GETLK, take a pointer that the host would dereference
   if (cmd != F_GETFD && cmd != F_SETFD && cmd != F_GETFL && cmd != F_SETFL)
     return -EINVAL;
-  return sysret_errno(fcntl(fds.lookup(fd), cmd, arg));
+  if (cmd == F_SETFL)
+    arg = to_host_open_flags(arg);
+  int ret = fcntl(fds.lookup(fd), cmd, arg);
+  if (ret < 0)
+    return sysret_errno(ret);
+  if (cmd == F_GETFL)
+    return from_host_open_flags(ret);
+  return ret;
 }
 
 reg_t syscall_t::sys_ftruncate(reg_t fd, reg_t len, reg_t a2, reg_t a3, reg_t a4, reg_t a5, reg_t a6)
@@ -396,7 +517,7 @@ reg_t syscall_t::sys_openat(reg_t dirfd, reg_t pname, reg_t len, reg_t flags, re
   std::vector<char> name;
   if (reg_t err = read_path(memif, pname, len, name))
     return err;
-  int fd = sysret_errno(AT_SYSCALL(openat, dirfd, name.data(), flags, mode));
+  int fd = sysret_errno(AT_SYSCALL(openat, dirfd, name.data(), to_host_open_flags(flags), mode));
   if (fd < 0)
     return sysret_errno(-1);
   return fds.alloc(fd);
