@@ -1392,8 +1392,8 @@ bool debug_module_t::dmi_write(unsigned address, uint32_t value)
               sbaddress[3] = value;
               return true;
             case DM_SBDATA0:
-              sbdata[0] = value;
-              if (sbcs.error == 0) {
+              if (sbcs.error == 0 && !sbcs.sbbusyerror) {
+                sbdata[0] = value;
                 sb_write_start();
               }
               return true;
