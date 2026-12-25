@@ -389,7 +389,7 @@ reg_t syscall_t::sys_statx(reg_t fd, reg_t pname, reg_t len, reg_t flags, reg_t 
 }
 
 #define AT_SYSCALL(syscall, fd, name, ...) \
-  (syscall(fds.lookup(fd), int(fd) == RISCV_AT_FDCWD ? do_chroot(name).c_str() : (name), __VA_ARGS__))
+  (syscall(fds.lookup(fd), do_chroot(name).c_str(), __VA_ARGS__))
 
 reg_t syscall_t::sys_openat(reg_t dirfd, reg_t pname, reg_t len, reg_t flags, reg_t mode, reg_t a5, reg_t a6)
 {
@@ -466,8 +466,8 @@ reg_t syscall_t::sys_renameat(reg_t odirfd, reg_t popath, reg_t olen, reg_t ndir
     return err;
   if (reg_t err = read_path(memif, pnpath, nlen, npath))
     return err;
-  return sysret_errno(renameat(fds.lookup(odirfd), int(odirfd) == RISCV_AT_FDCWD ? do_chroot(opath.data()).c_str() : opath.data(),
-                             fds.lookup(ndirfd), int(ndirfd) == RISCV_AT_FDCWD ? do_chroot(npath.data()).c_str() : npath.data()));
+  return sysret_errno(renameat(fds.lookup(odirfd), do_chroot(opath.data()).c_str(),
+                               fds.lookup(ndirfd), do_chroot(npath.data()).c_str()));
 }
 
 reg_t syscall_t::sys_linkat(reg_t odirfd, reg_t poname, reg_t olen, reg_t ndirfd, reg_t pnname, reg_t nlen, reg_t flags)
@@ -492,8 +492,8 @@ reg_t syscall_t::sys_linkat(reg_t odirfd, reg_t poname, reg_t olen, reg_t ndirfd
   if (flags != 0)
     return -EINVAL;
 
-  return sysret_errno(linkat(fds.lookup(odirfd), int(odirfd) == RISCV_AT_FDCWD ? do_chroot(oname.data()).c_str() : oname.data(),
-                             fds.lookup(ndirfd), int(ndirfd) == RISCV_AT_FDCWD ? do_chroot(nname.data()).c_str() : nname.data(),
+  return sysret_errno(linkat(fds.lookup(odirfd), do_chroot(oname.data()).c_str(),
+                             fds.lookup(ndirfd), do_chroot(nname.data()).c_str(),
                              host_flags));
 }
 
@@ -576,7 +576,7 @@ reg_t syscall_t::sys_chdir(reg_t path, reg_t a1, reg_t a2, reg_t a3, reg_t a4, r
     if (!buf[offset])
       break;
   }
-  return sysret_errno(chdir(buf.data()));
+  return sysret_errno(chdir(do_chroot(buf.data()).c_str()));
 }
 
 void syscall_t::dispatch(reg_t mm)
