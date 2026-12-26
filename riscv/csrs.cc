@@ -2214,7 +2214,10 @@ void sscsrind_reg_csr_t::verify_permissions(insn_t insn, bool write) const {
   if (proxy_csr == nullptr) {
     // An attempt from VS-mode to access any inaccessible sireg* causes virtual instruction exception when AIA is enabled
     if (proc->extension_enabled_const(EXT_SMAIA)) {
-      if (state->prv == PRV_S && state->v) {
+      auto isel = iselect->read();
+      bool inaccessible = (isel >= SISELECT_IPRIO && isel <= SISELECT_IPRIO_TOP) ||
+                          (isel >= VSISELECT_IMSIC && isel <= VSISELECT_IMSIC_TOP);
+      if (state->prv == PRV_S && state->v && inaccessible) {
         throw trap_virtual_instruction(insn.bits());
       } else {
         throw trap_illegal_instruction(insn.bits());
