@@ -2493,7 +2493,7 @@ void nonvirtual_stopi_csr_t::verify_permissions(insn_t insn, bool write) const {
     if ((state->prv < PRV_M) && !(state->mstateen[0]->read() & MSTATEEN0_AIA))
       throw trap_illegal_instruction(insn.bits());
 
-    if (state->v && !(state->hstateen[0]->read() & HSTATEEN0_AIA))
+    if (state->v && !write && !(state->hstateen[0]->read() & HSTATEEN0_AIA))
       throw trap_virtual_instruction(insn.bits());
   }
 
@@ -2538,7 +2538,7 @@ void vstopi_csr_t::verify_permissions(insn_t insn, bool write) const {
     if ((state->prv < PRV_M) && !(state->mstateen[0]->read() & MSTATEEN0_AIA))
       throw trap_illegal_instruction(insn.bits());
 
-    if (state->v && !(state->hstateen[0]->read() & HSTATEEN0_AIA))
+    if (state->v && !write && !(state->hstateen[0]->read() & HSTATEEN0_AIA))
       throw trap_virtual_instruction(insn.bits());
   }
 
