@@ -5,7 +5,9 @@
 
 #include <map>
 #include "decode.h"
+#include "common.h"
 #include "cfg.h"
+#include "memtracer.h"
 
 class processor_t;
 class mmu_t;
@@ -21,6 +23,12 @@ public:
   virtual bool mmio_fetch(reg_t paddr, size_t len, uint8_t* bytes) { return mmio_load(paddr, len, bytes); }
   virtual bool mmio_load(reg_t paddr, size_t len, uint8_t* bytes) = 0;
   virtual bool mmio_store(reg_t paddr, size_t len, const uint8_t* bytes) = 0;
+  // the IOPMP check of a hart access, done after PMP; amo: the read of an AMO
+  virtual bool iopmp_ok(const processor_t* proc UNUSED, reg_t paddr UNUSED, size_t len UNUSED,
+                        access_type type UNUSED, bool amo UNUSED) { return true; }
+  // whether iopmp_ok() gives the same result throughout [paddr, paddr + len)
+  virtual bool iopmp_homogeneous(const processor_t* proc UNUSED, reg_t paddr UNUSED,
+                                 size_t len UNUSED) { return true; }
   virtual bool is_debug_module_access(reg_t, size_t) { return false; }
   // Callback for processors to let the simulation know they were reset.
   virtual void proc_reset(unsigned id) = 0;
