@@ -16,6 +16,16 @@ class test_cache_t : public cache_sim_t
   uint64_t write_miss_count() const { return write_misses; }
 };
 
+class test_fa_cache_t : public fa_cache_sim_t
+{
+ public:
+  test_fa_cache_t(size_t ways, size_t linesz, const char* name)
+    : fa_cache_sim_t(ways, linesz, name) {}
+  bool present(uint64_t addr) { return check_tag(addr) != NULL; }
+  uint64_t read_miss_count() const { return read_misses; }
+  uint64_t writeback_count() const { return writebacks; }
+};
+
 static bool ok = true;
 
 static void expect(bool cond, const char* what)
@@ -61,6 +71,20 @@ int main()
     l1.access(UINT64_MAX - 7, 8, false);
     expect(l1.present(UINT64_MAX - 7), "the last line is filled");
     expect(l1.reads() == 1, "the last line counts as one access");
+  }
+
+  {
+    // A flushed line must miss again, and its way must be free for reuse.
+    test_fa_cache_t l1(8, 64, "L1");
+    for (uint64_t i = 0; i < 8; i++)
+      l1.access(0x3000 + 64 * i, 8, true);
+    l1.clean_invalidate(0x3000, 64, true, true);
+    expect(l1.writeback_count() == 1, "flushing a dirty line writes it back");
+    expect(!l1.present(0x3000), "a flushed line is not present");
+    l1.access(0x3000, 8, false);
+    expect(l1.read_miss_count() == 1, "a read after a flush misses");
+    for (uint64_t i = 0; i < 8; i++)
+      expect(l1.present(0x3000 + 64 * i), "refilling a flushed line evicts nothing");
   }
 
   return ok ? 0 : -1;
