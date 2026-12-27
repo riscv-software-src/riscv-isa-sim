@@ -7,6 +7,7 @@
 #include "fp_arith.h"
 #include "zvbdot.h"
 #include <functional>
+#include <initializer_list>
 
 //
 // vector: masking skip helper
@@ -61,6 +62,61 @@ static inline bool is_overlapped_widen(const int astart, int asize,
   }
 }
 
+struct vector_source_t {
+  reg_t reg;
+  float emul;
+  reg_t eew;
+};
+
+static inline vector_source_t vector_source(reg_t reg, float emul, reg_t eew)
+{
+  return {reg, emul, eew};
+}
+
+static inline vector_source_t optional_vector_source(bool present, reg_t reg, float emul, reg_t eew)
+{
+  return vector_source(reg, present ? emul : 0, eew);
+}
+
+static inline vector_source_t mask_source(reg_t reg)
+{
+  return vector_source(reg, 1, 1);
+}
+
+static inline vector_source_t reduction_source(reg_t reg, reg_t eew, reg_t vlen)
+{
+  return vector_source(reg, (eew + vlen - 1) / vlen, eew);
+}
+
+// Each segment field occupies at least one physical register.
+static inline vector_source_t segment_source(reg_t reg, reg_t nf, float emul, reg_t eew)
+{
+  return vector_source(reg, nf * std::max(1.0f, emul), eew);
+}
+
+// Vector Operands (norm:vreg_source_eew_rsv): overlapping source groups
+// must have the same EEW. Fractional groups still occupy a whole register.
+// EMUL=0 denotes an absent operand, not a fractional register group.
+static inline bool is_overlapped_sources(std::initializer_list<vector_source_t> sources)
+{
+  for (auto a = sources.begin(); a != sources.end(); ++a) {
+    if (a->emul == 0)
+      continue;
+    for (auto b = a + 1; b != sources.end(); ++b)
+      if (b->emul != 0 && a->eew != b->eew &&
+          is_overlapped(a->reg, a->emul, b->reg, b->emul))
+        return true;
+  }
+  return false;
+}
+
+// Treat the implicit mask (also used by merge and carry instructions) as
+// another source with EEW=1. Explicit masks and accumulators are described
+// just like other sources. This check is independent of vl and vstart.
+#define VI_CHECK_SOURCES(...) \
+  require(!is_overlapped_sources({ \
+    optional_vector_source(!insn.v_vm(), 0, 1, 1), __VA_ARGS__}))
+
 #define VI_NON_ALTFMT_INSN \
   require(P.VU.altfmt == 0); \
 
@@ -108,6 +164,7 @@ static inline bool is_overlapped_widen(const int astart, int asize,
 
 #define VI_CHECK_LD_INDEX(elt_width) \
   VI_CHECK_ST_INDEX(elt_width); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), vemul, elt_width)); \
   for (reg_t idx = 0; idx < nf; ++idx) { \
     reg_t flmul = P.VU.vflmul < 1 ? 1 : P.VU.vflmul; \
     reg_t seg_vd = insn.rd() + flmul * idx; \
@@ -131,14 +188,18 @@ static inline bool is_overlapped_widen(const int astart, int asize,
   if (insn.rd() != insn.rs2()) \
     require_noover(insn.rd(), 1, insn.rs2(), P.VU.vflmul); \
   require_align(insn.rs2(), P.VU.vflmul); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew), \
+                   optional_vector_source(is_vs1, insn.rs1(), P.VU.vflmul, P.VU.vsew)); \
   if (is_vs1) { \
     if (insn.rd() != insn.rs1()) \
       require_noover(insn.rd(), 1, insn.rs1(), P.VU.vflmul); \
     require_align(insn.rs1(), P.VU.vflmul); \
-  } \
+  }
 
 #define VI_CHECK_SSS(is_vs1) \
   require_vm; \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew), \
+                   optional_vector_source(is_vs1, insn.rs1(), P.VU.vflmul, P.VU.vsew)); \
   if (P.VU.vflmul > 1) { \
     require_align(insn.rd(), P.VU.vflmul); \
     require_align(insn.rs2(), P.VU.vflmul); \
@@ -162,26 +223,43 @@ static inline bool is_overlapped_widen(const int astart, int asize,
   VI_CHECK_STORE(elt_width, is_mask_ldst); \
   require_vm; \
 
-#define VI_CHECK_DSS(is_vs1) \
+#define VI_CHECK_DSS_IMPL(is_vs1, is_acc) \
   VI_WIDE_CHECK_COMMON; \
   require_align(insn.rs2(), P.VU.vflmul); \
-  if (P.VU.vflmul < 1) { \
-    require_noover(insn.rd(), P.VU.vflmul * 2, insn.rs2(), P.VU.vflmul); \
-  } else { \
-    require_noover_widen(insn.rd(), P.VU.vflmul * 2, insn.rs2(), P.VU.vflmul); \
-  } \
-  if (is_vs1) { \
+  if (is_vs1) \
     require_align(insn.rs1(), P.VU.vflmul); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew), \
+                   optional_vector_source(is_vs1, insn.rs1(), P.VU.vflmul, P.VU.vsew), \
+                   optional_vector_source(is_acc, insn.rd(), P.VU.vflmul * 2, P.VU.vsew * 2)); \
+  /* The source check already forbids all accumulator/input overlap. */ \
+  if (!(is_acc)) { \
     if (P.VU.vflmul < 1) { \
-      require_noover(insn.rd(), P.VU.vflmul * 2, insn.rs1(), P.VU.vflmul); \
+      require_noover(insn.rd(), P.VU.vflmul * 2, insn.rs2(), P.VU.vflmul); \
     } else { \
-      require_noover_widen(insn.rd(), P.VU.vflmul * 2, insn.rs1(), P.VU.vflmul); \
+      require_noover_widen(insn.rd(), P.VU.vflmul * 2, insn.rs2(), P.VU.vflmul); \
+    } \
+    if (is_vs1) { \
+      if (P.VU.vflmul < 1) { \
+        require_noover(insn.rd(), P.VU.vflmul * 2, insn.rs1(), P.VU.vflmul); \
+      } else { \
+        require_noover_widen(insn.rd(), P.VU.vflmul * 2, insn.rs1(), P.VU.vflmul); \
+      } \
     } \
   }
+
+#define VI_CHECK_DSS(is_vs1) \
+  VI_CHECK_DSS_IMPL(is_vs1, false)
+
+// An accumulator is also a source, with EEW=2*SEW. Ordinary widening
+// instructions retain the legal overlap with the high part of vd.
+#define VI_CHECK_DSS_MACC(is_vs1) \
+  VI_CHECK_DSS_IMPL(is_vs1, true)
 
 #define VI_CHECK_DDS(is_rs) \
   VI_WIDE_CHECK_COMMON; \
   require_align(insn.rs2(), P.VU.vflmul * 2); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul * 2, P.VU.vsew * 2), \
+                   optional_vector_source(is_rs, insn.rs1(), P.VU.vflmul, P.VU.vsew)); \
   if (is_rs) { \
      require_align(insn.rs1(), P.VU.vflmul); \
     if (P.VU.vflmul < 1) { \
@@ -195,6 +273,8 @@ static inline bool is_overlapped_widen(const int astart, int asize,
   VI_NARROW_CHECK_COMMON(2); \
   if (insn.rd() != insn.rs2()) \
     require_noover(insn.rd(), P.VU.vflmul, insn.rs2(), P.VU.vflmul * 2); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul * 2, P.VU.vsew * 2), \
+                   optional_vector_source(is_vs1, insn.rs1(), P.VU.vflmul, P.VU.vsew)); \
   if (is_vs1) \
     require_align(insn.rs1(), P.VU.vflmul); \
 
@@ -202,6 +282,8 @@ static inline bool is_overlapped_widen(const int astart, int asize,
   VI_NARROW_CHECK_COMMON(4); \
   if (insn.rd() != insn.rs2()) \
     require_noover(insn.rd(), P.VU.vflmul, insn.rs2(), P.VU.vflmul * 4); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul * 4, P.VU.vsew * 4), \
+                   optional_vector_source(is_vs1, insn.rs1(), P.VU.vflmul, P.VU.vsew)); \
   if (is_vs1) \
     require_align(insn.rs1(), P.VU.vflmul); \
 
@@ -212,13 +294,35 @@ static inline bool is_overlapped_widen(const int astart, int asize,
   } \
   require_align(insn.rs2(), P.VU.vflmul); \
   require(P.VU.vstart->read() == 0); \
+  const reg_t src_eew = P.VU.vsew * ((is_wide) ? 2 : 1); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew), \
+                   reduction_source(insn.rs1(), src_eew, P.VU.VLEN)); \
 
 #define VI_CHECK_SLIDE(is_over) \
   require_align(insn.rs2(), P.VU.vflmul); \
   require_align(insn.rd(), P.VU.vflmul); \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew)); \
   require_vm; \
   if (is_over) \
     require(insn.rd() != insn.rs2()); \
+
+// Gather destinations may overlap neither the data nor the vector indices.
+// Scalar/immediate indices are not vector sources.
+#define VI_CHECK_GATHER(is_vs1, index_eew) \
+  do { \
+    const float index_emul = (is_vs1) ? float(index_eew) / P.VU.vsew * P.VU.vflmul : 0; \
+    require_align(insn.rd(), P.VU.vflmul); \
+    require_align(insn.rs2(), P.VU.vflmul); \
+    require(insn.rd() != insn.rs2()); \
+    if (is_vs1) { \
+      require(index_emul >= 0.125 && index_emul <= 8); \
+      require_align(insn.rs1(), index_emul); \
+      require_noover(insn.rd(), P.VU.vflmul, insn.rs1(), index_emul); \
+    } \
+    require_vm; \
+    VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew), \
+                     optional_vector_source(is_vs1, insn.rs1(), index_emul, index_eew)); \
+  } while (0)
 
 //
 // vector: loop header and end helper
@@ -1322,6 +1426,7 @@ VI_VX_ULOOP({ \
 #define VI_ST(stride, offset, elt_width, is_mask_ldst) \
   const reg_t nf = insn.v_nf() + 1; \
   VI_CHECK_STORE(elt_width, is_mask_ldst); \
+  VI_CHECK_SOURCES(segment_source(insn.rd(), nf, vemul, veew)); \
   const reg_t vl = is_mask_ldst ? ((P.VU.vl->read() + 7) / 8) : P.VU.vl->read(); \
   const reg_t baseAddr = RS1; \
   const reg_t vs3 = insn.rd(); \
@@ -1340,6 +1445,8 @@ VI_VX_ULOOP({ \
 #define VI_ST_INDEX(elt_width, is_seg) \
   const reg_t nf = insn.v_nf() + 1; \
   VI_CHECK_ST_INDEX(elt_width); \
+  VI_CHECK_SOURCES(segment_source(insn.rd(), nf, P.VU.vflmul, P.VU.vsew), \
+                   vector_source(insn.rs2(), vemul, elt_width)); \
   const reg_t vl = P.VU.vl->read(); \
   const reg_t baseAddr = RS1; \
   const reg_t vs3 = insn.rd(); \
@@ -1442,6 +1549,7 @@ VI_VX_ULOOP({ \
   VECTOR_END;
 
 #define VI_EXT_CHECK(div) \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul / (div), P.VU.vsew / (div))); \
   require(insn.rd() != insn.rs2()); \
   require_vm; \
   require(((float)P.VU.vflmul / div) >= 0.125 && ((float)P.VU.vflmul / div) <= 8 ); \
@@ -1842,8 +1950,8 @@ VI_VX_ULOOP({ \
   else if (P.VU.vsew == e32) \
     require(p->get_isa().get_zvd()); \
 
-#define VI_VFP_VF_LOOP_WIDE(BODY16, BODY32) \
-  VI_CHECK_DSS(false); \
+#define VI_VFP_VF_LOOP_WIDE_IMPL(CHECK, BODY16, BODY32) \
+  CHECK; \
   VI_CHECK_VFP_WIDE \
   VI_VFP_LOOP_BASE \
   switch (P.VU.vsew) { \
@@ -1870,8 +1978,14 @@ VI_VX_ULOOP({ \
   }; \
   VI_VFP_LOOP_END
 
+#define VI_VFP_VF_LOOP_WIDE(BODY16, BODY32) \
+  VI_VFP_VF_LOOP_WIDE_IMPL(VI_CHECK_DSS(false), BODY16, BODY32)
+
+#define VI_VFP_VF_LOOP_WIDE_MACC(BODY16, BODY32) \
+  VI_VFP_VF_LOOP_WIDE_IMPL(VI_CHECK_DSS_MACC(false), BODY16, BODY32)
+
 #define VI_VFP_BF16_VF_LOOP_WIDE(BODY) \
-  VI_CHECK_DSS(false); \
+  VI_CHECK_DSS_MACC(false); \
   VI_VFP_BF16_LOOP_BASE \
   switch (P.VU.vsew) { \
     case e16: { \
@@ -1888,8 +2002,8 @@ VI_VX_ULOOP({ \
   }; \
   VI_VFP_LOOP_END
 
-#define VI_VFP_VV_LOOP_WIDE(BODY16, BODY32) \
-  VI_CHECK_DSS(true); \
+#define VI_VFP_VV_LOOP_WIDE_IMPL(CHECK, BODY16, BODY32) \
+  CHECK; \
   VI_CHECK_VFP_WIDE \
   VI_VFP_LOOP_BASE \
   switch (P.VU.vsew) { \
@@ -1916,8 +2030,14 @@ VI_VX_ULOOP({ \
   }; \
   VI_VFP_LOOP_END
 
+#define VI_VFP_VV_LOOP_WIDE(BODY16, BODY32) \
+  VI_VFP_VV_LOOP_WIDE_IMPL(VI_CHECK_DSS(true), BODY16, BODY32)
+
+#define VI_VFP_VV_LOOP_WIDE_MACC(BODY16, BODY32) \
+  VI_VFP_VV_LOOP_WIDE_IMPL(VI_CHECK_DSS_MACC(true), BODY16, BODY32)
+
 #define VI_VFP_BF16_VV_LOOP_WIDE(BODY) \
-  VI_CHECK_DSS(true); \
+  VI_CHECK_DSS_MACC(true); \
   VI_VFP_BF16_LOOP_BASE \
   switch (P.VU.vsew) { \
     case e16: { \
@@ -2229,6 +2349,8 @@ default: \
   require_align(insn.rs1(), P.VU.vflmul); \
   require_align(insn.rs2(), P.VU.vflmul); \
   require_vm; \
+  VI_CHECK_SOURCES(vector_source(insn.rs1(), P.VU.vflmul, P.VU.vsew), \
+                   vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew)); \
   require_noover(insn.rd(), 1, insn.rs1(), P.VU.vflmul); \
   require_noover(insn.rd(), 1, insn.rs2(), P.VU.vflmul)
 
@@ -2243,6 +2365,8 @@ default: \
   require(ci * vd_eew < P.VU.VLEN); \
   require_align(insn.rd(), vd_emul); \
   require_vm; \
+  VI_CHECK_SOURCES(vector_source(insn.rs1(), 1, P.VU.vsew), \
+                   vector_source(vs2, 8, P.VU.vsew)); \
   require_noover(insn.rd(), vd_emul, insn.rs1(), 1); \
   require_noover(insn.rd(), vd_emul, vs2, 8)
 

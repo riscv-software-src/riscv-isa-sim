@@ -86,6 +86,7 @@ riscv_srcs = \
 riscv_test_srcs = \
   check-opcode-overlap.t.cc \
   cachesim.t.cc \
+  check-vector-overlap.t.cc \
 
 riscv_gen_hdrs = \
 	insn_list.h \

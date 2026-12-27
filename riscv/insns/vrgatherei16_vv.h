@@ -1,12 +1,5 @@
 // vrgatherei16.vv vd, vs2, vs1, vm # vd[i] = (vs1[i] >= VLMAX) ? 0 : vs2[vs1[i]];
-float vemul = (16.0 / P.VU.vsew * P.VU.vflmul);
-require(vemul >= 0.125 && vemul <= 8);
-require_align(insn.rd(), P.VU.vflmul);
-require_align(insn.rs2(), P.VU.vflmul);
-require_align(insn.rs1(), vemul);
-require_noover(insn.rd(), P.VU.vflmul, insn.rs1(), vemul);
-require(insn.rd() != insn.rs2());
-require_vm;
+VI_CHECK_GATHER(true, 16);
 
 VI_LOOP_BASE
   switch (sew) {

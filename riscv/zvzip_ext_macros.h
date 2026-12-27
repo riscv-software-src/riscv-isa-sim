@@ -24,6 +24,8 @@
   require_align(insn.rs2(), P.VU.vflmul); \
   require_align(insn.rs1(), P.VU.vflmul); \
   require_vm; \
+  VI_CHECK_SOURCES(vector_source(insn.rs1(), P.VU.vflmul, P.VU.vsew), \
+                   vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew)); \
   if (P.VU.vflmul < 1) { \
     require_noover(insn.rd(), P.VU.vflmul * 2, insn.rs2(), P.VU.vflmul); \
     require_noover(insn.rd(), P.VU.vflmul * 2, insn.rs1(), P.VU.vflmul); \
@@ -66,6 +68,7 @@
   require_align(insn.rs2(), P.VU.vflmul * 2); \
   require_align(insn.rd(), P.VU.vflmul); \
   require_vm; \
+  VI_CHECK_SOURCES(vector_source(insn.rs2(), P.VU.vflmul * 2, P.VU.vsew)); \
   if (insn.rd() != insn.rs2()) { \
     require_noover(insn.rd(), P.VU.vflmul, insn.rs2(), P.VU.vflmul * 2); \
   }
@@ -90,6 +93,8 @@
   require_align(insn.rs2(), P.VU.vflmul); \
   require_align(insn.rs1(), P.VU.vflmul); \
   require_vm; \
+  VI_CHECK_SOURCES(vector_source(insn.rs1(), P.VU.vflmul, P.VU.vsew), \
+                   vector_source(insn.rs2(), P.VU.vflmul, P.VU.vsew)); \
   require_noover(insn.rd(), P.VU.vflmul, insn.rs2(), P.VU.vflmul); \
   require_noover(insn.rd(), P.VU.vflmul, insn.rs1(), P.VU.vflmul);
 
