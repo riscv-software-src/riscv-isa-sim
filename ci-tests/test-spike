@@ -290,6 +290,18 @@ vtle8 a6, (a1)
 vtse16 zero, (a1)
 EXPECTED
 
+# msetmtype and msetmtypei are only defined with rd = 0.
+printf 'DASM(%s)\n' 8455f057 8455f0d7 8455f857 88407057 884070d7 88407857 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64gcv_zvtbase > "$RUN/disasm-zvt-rd.out"
+diff -bu - "$RUN/disasm-zvt-rd.out" <<'EXPECTED'
+msetmtype a1, t0
+unknown
+unknown
+msetmtypei e8, w0
+unknown
+unknown
+EXPECTED
+
 # PLUI prints the signed 10-bit operand before it is shifted into each lane.
 printf 'DASM(%s)\n' f100251b 71ffa51b | \
   "$INSTALL/bin/spike-dasm" --strict --isa=rv32ip > "$RUN/plui-rv32.out"
