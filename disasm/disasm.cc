@@ -492,6 +492,23 @@ struct : public arg_t {
   }
 } bdota_ci;
 
+// Zvt: matrix tile number in rd[4:1] (rd[4:2] for 3-bit forms, whose rd[1] is 0)
+struct : public arg_t {
+  std::string to_string(insn_t insn) const override {
+    return "mt" + std::to_string(insn.rd() >> 1);
+  }
+} mtd;
+
+// Zvt msetmtypei: eM[alt], wN: SEW, altfmt (bit 28), and
+// TWIDEN = mtwiden ? 1 << (mtwiden - 1) : 0
+struct : public arg_t {
+  std::string to_string(insn_t insn) const override {
+    unsigned mtwiden = insn.rs1() & 3;
+    return "e" + std::to_string(insn.v_sew()) + ((insn.bits() >> 28) & 1 ? "alt" : "") +
+           ", w" + std::to_string(mtwiden ? 1 << (mtwiden - 1) : 0);
+  }
+} msetmtypei_arg;
+
 struct : public arg_t {
   std::string to_string(insn_t UNUSED insn) const override {
     return "v0";
@@ -1824,6 +1841,49 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   if (ext_enabled(EXT_ZCMT)) {
     DISASM_INSN("cm.jt", cm_jalt, 0x380, {&rvcm_jt_index});
     DISASM_INSN("cm.jalt", cm_jalt, 0, {&rvcm_jt_index});
+  }
+
+  // Give Zvt priority over any vector load/store template that matches mew=1
+  if (ext_enabled(EXT_ZVTBASE)) {
+    DEFINE_R1TYPE(msettn);
+    DEFINE_R1TYPE(msettm);
+    DEFINE_R1TYPE(msettk);
+    DISASM_INSN("msetmtype", msetmtype, 0, {&xrs1, &xrs2});
+    DISASM_INSN("msetmtypei", msetmtypei, 0, {&msetmtypei_arg});
+    DISASM_INSN("vtle32", vtle32, 0, {&xrs2, &base_only_address});
+    DISASM_INSN("vtse32", vtse32, 0, {&xrs2, &base_only_address});
+    DISASM_INSN("vtmv.v.t", vtmv_v_t, 0, {&vd, &xrs1});
+    DISASM_INSN("vtmv.t.v", vtmv_t_v, 0, {&xrs1, &vs2});
+    DISASM_INSN("vtzero", vtzero, 0, {&mtd});
+    DEFINE_NOARG(vtdiscard);
+  }
+
+  if (ext_enabled(EXT_ZVT8E)) {
+    DISASM_INSN("vtle8", vtle8, 0, {&xrs2, &base_only_address});
+    DISASM_INSN("vtse8", vtse8, 0, {&xrs2, &base_only_address});
+  }
+
+  if (ext_enabled(EXT_ZVT16E)) {
+    DISASM_INSN("vtle16", vtle16, 0, {&xrs2, &base_only_address});
+    DISASM_INSN("vtse16", vtse16, 0, {&xrs2, &base_only_address});
+  }
+
+  if (ext_enabled(EXT_ZVT64E)) {
+    DISASM_INSN("vtle64", vtle64, 0, {&xrs2, &base_only_address});
+    DISASM_INSN("vtse64", vtse64, 0, {&xrs2, &base_only_address});
+  }
+
+  if (ext_enabled(EXT_ZVTI8I32MM)) {
+    DISASM_INSN("vtmmu.tvv", vtmmu_tvv, 0, {&mtd, &vs2, &vs1});
+    DISASM_INSN("vtmms.tvv", vtmms_tvv, 0, {&mtd, &vs2, &vs1});
+  }
+
+  if (ext_enabled(EXT_ZVTOFP8FMM) || ext_enabled(EXT_ZVTFP16FMM) || ext_enabled(EXT_ZVTFMM) || ext_enabled(EXT_ZVTDMM)) {
+    DISASM_INSN("vtfmm.tvv", vtfmm_tvv, 0, {&mtd, &vs2, &vs1});
+  }
+
+  if (ext_enabled(EXT_ZVTOFP8FMM) || ext_enabled(EXT_ZVTBF16FMM)) {
+    DISASM_INSN("vtfmm.alt.tvv", vtfmm_alt_tvv, 0, {&mtd, &vs2, &vs1});
   }
 
   if (isa->has_any_vector() || !strict) {
