@@ -1286,6 +1286,8 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   if (ext_enabled(EXT_SMRNMI))
     DEFINE_NOARG(mnret);
   DEFINE_NOARG(wfi);
+  // fence.tso is fm=1000 with pred=succ=rw; rs1 and rd are ignored like fence's
+  add_insn(new disasm_insn_t("fence.tso", match_fence | (0x833U << imm_shift), mask_fence | mask_imm, {}));
   add_insn(new disasm_insn_t("fence", match_fence, mask_fence, {&iorw}));
   DEFINE_NOARG(fence_i);
 
