@@ -349,3 +349,25 @@ diff -bu - "$RUN/disasm-rv64-ld-sd.out" <<'EXPECTED'
 ld a1, 8(a1)
 sd a3, 16(a1)
 EXPECTED
+
+# The FP rounding mode is printed unless it is the default DYN.
+printf 'DASM(%s)\n' 00209053 0020f053 00208053 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32imaf > "$RUN/disasm-fp-rm.out"
+diff -bu - "$RUN/disasm-fp-rm.out" <<'EXPECTED'
+fadd.s ft0, ft1, ft2, rtz
+fadd.s ft0, ft1, ft2
+fadd.s ft0, ft1, ft2, rne
+EXPECTED
+
+# Rounding modes 5 and 6 are reserved, also for conversions that are always
+# exact. Those should use RNE, so any other mode is printed.
+printf 'DASM(%s)\n' 0020d053 0020e053 42058553 42059553 4205d553 4205f553 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32imafd > "$RUN/disasm-fp-rm-rsv.out"
+diff -bu - "$RUN/disasm-fp-rm-rsv.out" <<'EXPECTED'
+unknown
+unknown
+fcvt.d.s fa0, fa1
+fcvt.d.s fa0, fa1, rtz
+unknown
+fcvt.d.s fa0, fa1, dyn
+EXPECTED
