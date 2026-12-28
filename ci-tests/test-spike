@@ -295,3 +295,33 @@ diff -bu - "$RUN/disasm-fence-tso.out" <<'EXPECTED'
 fence.tso
 fence rw,rw
 EXPECTED
+
+# Zcmp push with a valid rlist, and with a reserved one.
+printf 'DASM(%s)\n' b842 b802 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32i_zca_zcmp > "$RUN/disasm-zcmp-rlist.out"
+diff -bu - "$RUN/disasm-zcmp-rlist.out" <<'EXPECTED'
+cm.push {ra}, -16
+unknown
+EXPECTED
+
+# cm.mvsa01 needs two different registers, and RV32E has no s2-s11.
+for isa in rv32i_zca_zcmp rv32e_zca_zcmp; do
+  printf 'DASM(%s)\n' b862 b872 b882 ac26 ac22 ac2a ac6a | \
+    "$INSTALL/bin/spike-dasm" --strict --isa=$isa
+done > "$RUN/disasm-zcmp-regs.out"
+diff -bu - "$RUN/disasm-zcmp-regs.out" <<'EXPECTED'
+cm.push {ra, s0-s1}, -16
+cm.push {ra, s0-s2}, -16
+cm.push {ra, s0-s3}, -32
+cm.mvsa01 s0, s1
+unknown
+cm.mvsa01 s0, s2
+cm.mva01s s0, s2
+cm.push {ra, s0-s1}, -16
+unknown
+unknown
+cm.mvsa01 s0, s1
+unknown
+unknown
+unknown
+EXPECTED

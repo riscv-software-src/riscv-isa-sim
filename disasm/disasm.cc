@@ -78,15 +78,11 @@ struct : public arg_t {
 struct : public arg_t {
   std::string to_string(insn_t insn) const override {
     int rlist = insn.rvc_rlist();
-    if (rlist >= 4) {
-      switch(rlist) {
-        case 4: return "{ra}";
-        case 5: return "{ra, s0}";
-        case 15: return "{ra, s0-s11}";
-        default: return "{ra, s0-s" + std::to_string(rlist - 5)+'}';
-      }
-    } else {
-      return "unsupport rlist";
+    switch(rlist) {
+      case 4: return "{ra}";
+      case 5: return "{ra, s0}";
+      case 15: return "{ra, s0-s11}";
+      default: return "{ra, s0-s" + std::to_string(rlist - 5)+'}';
     }
   }
 } rvcm_pushpop_rlist;
@@ -1807,20 +1803,36 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
   }
 
   if (ext_enabled(EXT_ZCMP)) {
+    // RV32E and RV64E have no s2-s11.
+    const bool has_s2 = !(strict && isa->extension_enabled('E'));
+    // rlist (bits 7:4) values 0-3 are reserved, as is 7-15 (s2 and up) with E.
+    #define DISASM_ZCMP_PUSHPOP(name, code, ...) \
+      add_insn(new disasm_insn_t(name, match_##code | 0x40, mask_##code | 0xe0, __VA_ARGS__)); \
+      add_insn(new disasm_insn_t(name, match_##code | 0x60, mask_##code | 0xf0, __VA_ARGS__)); \
+      if (has_s2) { \
+        add_insn(new disasm_insn_t(name, match_##code | 0x70, mask_##code | 0xf0, __VA_ARGS__)); \
+        add_insn(new disasm_insn_t(name, match_##code | 0x80, mask_##code | 0x80, __VA_ARGS__)); \
+      }
     if (xlen_eq_strict(32)) {
-      DISASM_INSN("cm.push", cm_push, 0, {&rvcm_pushpop_rlist, &rvcm_push_stack_adj_32});
-      DISASM_INSN("cm.pop", cm_pop, 0, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_32});
-      DISASM_INSN("cm.popret", cm_popret, 0, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_32});
-      DISASM_INSN("cm.popretz", cm_popretz, 0, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_32});
+      DISASM_ZCMP_PUSHPOP("cm.push", cm_push, {&rvcm_pushpop_rlist, &rvcm_push_stack_adj_32});
+      DISASM_ZCMP_PUSHPOP("cm.pop", cm_pop, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_32});
+      DISASM_ZCMP_PUSHPOP("cm.popret", cm_popret, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_32});
+      DISASM_ZCMP_PUSHPOP("cm.popretz", cm_popretz, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_32});
     } else {
-      DISASM_INSN("cm.push", cm_push, 0, {&rvcm_pushpop_rlist, &rvcm_push_stack_adj_64});
-      DISASM_INSN("cm.pop", cm_pop, 0, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_64});
-      DISASM_INSN("cm.popret", cm_popret, 0, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_64});
-      DISASM_INSN("cm.popretz", cm_popretz, 0, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_64});
+      DISASM_ZCMP_PUSHPOP("cm.push", cm_push, {&rvcm_pushpop_rlist, &rvcm_push_stack_adj_64});
+      DISASM_ZCMP_PUSHPOP("cm.pop", cm_pop, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_64});
+      DISASM_ZCMP_PUSHPOP("cm.popret", cm_popret, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_64});
+      DISASM_ZCMP_PUSHPOP("cm.popretz", cm_popretz, {&rvcm_pushpop_rlist, &rvcm_pop_stack_adj_64});
     }
 
-    DISASM_INSN("cm.mva01s", cm_mva01s, 0, {&rvc_r1s, &rvc_r2s});
-    DISASM_INSN("cm.mvsa01", cm_mvsa01, 0, {&rvc_r1s, &rvc_r2s});
+    // r1s' is bits 9:7 and r2s' bits 4:2; with E both must be s0 or s1.
+    DISASM_INSN("cm.mva01s", cm_mva01s, has_s2 ? 0 : 0x318, {&rvc_r1s, &rvc_r2s});
+    // cm.mvsa01 with r1s' == r2s' is reserved: match a bit in which they differ.
+    for (unsigned bit = 0; bit < (has_s2 ? 3 : 1); bit++) {
+      const uint32_t r1 = 0x80 << bit, r2 = 0x4 << bit, mask = r1 | r2 | (has_s2 ? 0 : 0x318);
+      add_insn(new disasm_insn_t("cm.mvsa01", match_cm_mvsa01 | r1, mask_cm_mvsa01 | mask, {&rvc_r1s, &rvc_r2s}));
+      add_insn(new disasm_insn_t("cm.mvsa01", match_cm_mvsa01 | r2, mask_cm_mvsa01 | mask, {&rvc_r1s, &rvc_r2s}));
+    }
   }
 
   if (ext_enabled(EXT_ZCMT)) {
