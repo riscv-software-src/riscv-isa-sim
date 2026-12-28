@@ -325,3 +325,27 @@ unknown
 unknown
 unknown
 EXPECTED
+
+# RV32 Zilsd ld and sd.
+printf 'DASM(%s)\n' 0085b503 00c5b823 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32i_zilsd > "$RUN/disasm-zilsd.out"
+diff -bu - "$RUN/disasm-zilsd.out" <<'EXPECTED'
+ld a0, 8(a1)
+sd a2, 16(a1)
+EXPECTED
+
+# Odd Zilsd register pairs are reserved on RV32.
+printf 'DASM(%s)\n' 0085b583 00d5b823 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32i_zilsd > "$RUN/disasm-zilsd-odd.out"
+diff -bu - "$RUN/disasm-zilsd-odd.out" <<'EXPECTED'
+unknown
+unknown
+EXPECTED
+
+# RV64 ld/sd use single registers, so odd numbers are valid.
+printf 'DASM(%s)\n' 0085b583 00d5b823 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64i > "$RUN/disasm-rv64-ld-sd.out"
+diff -bu - "$RUN/disasm-rv64-ld-sd.out" <<'EXPECTED'
+ld a1, 8(a1)
+sd a3, 16(a1)
+EXPECTED
