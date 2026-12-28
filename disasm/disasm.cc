@@ -1358,7 +1358,6 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_R1TYPE(sext_b);
     DEFINE_R1TYPE(sext_h);
     DEFINE_R1TYPE(orc_b);
-    add_insn(new disasm_insn_t("zext.h", (isa->get_max_xlen() == 32 ? match_pack : match_packw), mask_pack | mask_rs2, {&xrd, &xrs1}));
     if (xlen_eq(64)) {
       DEFINE_RTYPE(rorw);
       DEFINE_RTYPE(rolw);
@@ -1386,9 +1385,17 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_ITYPE_SHIFT(bexti);
   }
 
+  // On RV32, zext.h is pack with rs2 = zero, so P has it as well.
+  if (ext_enabled(EXT_ZBB) || (xlen_eq_strict(32) && ext_enabled('P'))) {
+    add_insn(new disasm_insn_t("zext.h", (isa->get_max_xlen() == 32 ? match_pack : match_packw), mask_pack | mask_rs2, {&xrd, &xrs1}));
+  }
+
+  if (ext_enabled(EXT_ZBKB) || ext_enabled('P')) {
+    DEFINE_RTYPE(pack);
+  }
+
   if (ext_enabled(EXT_ZBKB)) {
     DEFINE_R1TYPE(brev8);
-    DEFINE_RTYPE(pack);
     DEFINE_RTYPE(packh);
     if (xlen_eq(64)) {
       DEFINE_RTYPE(packw);
@@ -2770,7 +2777,6 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     DEFINE_RTYPE(psh1add_h);
     DEFINE_RTYPE(pssh1sadd_h);
     DEFINE_RTYPE(ppaire_b);
-    DEFINE_RTYPE(ppaire_h);
     DEFINE_RTYPE(ppaireo_b);
     DEFINE_RTYPE(ppaireo_h);
     DEFINE_RTYPE(ppairo_b);
@@ -3281,6 +3287,7 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
       DISASM_INSN("pusati.w", pusati_w, 0, {&xrd, &xrs1, &shamtw});
       DISASM_INSN("psslai.w", psslai_w, 0, {&xrd, &xrs1, &shamtw});
 
+      DEFINE_RTYPE(ppaire_h);  // on RV32 this is a name for pack
       DEFINE_RTYPE(sha);
       DEFINE_RTYPE(shar);
       // Zip/Unzip instructions

@@ -7,6 +7,8 @@
 #define SHLR      .word 0xbec5a51b  /* RV64 */
 #define SSHLR     .word 0xbac5a51b  /* RV32 */
 #define SSH1SADD  .word 0xb2c5a53b  /* RV32 */
+#define PACK      .word 0x08c5c533
+#define PPAIRE_H  .word 0x82c5c53b  /* RV64 */
 
 #define TEST(insn, rs1, rs2, expected) \
   li a1, rs1; \
@@ -33,6 +35,8 @@ _start:
   TEST(SHLR, 0x8000000000000000, -64, 1)
   TEST(SHLR, 0x8000000000000000, -65, 0)
   TEST(SHLR, 0xffffffffffffffff, -128, 0)
+
+  TEST(PPAIRE_H, 0x1111222233334444, 0x5555666677778888, 0x6666222288884444)
 #else
   TEST(PSSHLR_HS, 0x80008000, -16, 0x00010001)
   TEST(PSSHLR_HS, 0x80008000, -17, 0)
@@ -45,6 +49,18 @@ _start:
   TEST(SSH1SADD, 0x3fffffff, -1, 0x7ffffffd)
   TEST(SSH1SADD, 0x40000000, -1, 0x7ffffffe)
   TEST(SSH1SADD, 0xbfffffff, 1, 0x80000001)
+
+  # On RV32 ppaire.h is an alias for pack, and the RV64 encoding is illegal.
+  TEST(PACK, 0x12345678, 0xabcdef01, 0xef015678)
+  lla t0, 1f
+  csrw mtvec, t0
+  PPAIRE_H
+  j fail
+  .balign 4
+1:
+  csrr a0, mcause
+  li a1, 2
+  bne a0, a1, fail
 #endif
 
   li t1, 1

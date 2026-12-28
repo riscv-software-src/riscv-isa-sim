@@ -263,6 +263,20 @@ sha s11, s0, s3
 zip8p t1, s0, t0
 EXPECTED
 
+# P includes pack, which with rs2 = zero is zext.h on RV32; ppaire.h is a
+# separate instruction on RV64 only.
+for isa in rv32ip rv64ip; do
+  printf 'DASM(%s)\n' 08c5c533 0805c533 82c5c53b | "$INSTALL/bin/spike-dasm" --strict --isa=$isa
+done > "$RUN/disasm-p-pack.out"
+diff -bu - "$RUN/disasm-p-pack.out" <<'EXPECTED'
+pack a0, a1, a2
+zext.h a0, a1
+unknown
+pack a0, a1, a2
+pack a0, a1, zero
+ppaire.h a0, a1, a2
+EXPECTED
+
 # Zip and unzip instructions take rs2 as well as rs1.
 printf 'DASM(%s)\n' f0c5a53b f4c5a53b f2c5a53b f6c5a53b e0c5a53b e4c5a53b e2c5a53b e6c5a53b | \
   "$INSTALL/bin/spike-dasm" --strict --isa=rv64ip > "$RUN/zip-rv64.out"
