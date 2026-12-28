@@ -129,6 +129,8 @@ for xlen in 32 64; do
   $INSTALL/bin/spike --isa=rv${xlen}gc execute-trigger-icache-rv$xlen
   $INSTALL/bin/spike --isa=rv${xlen}gc --log-commits execute-trigger-icache-rv$xlen 2> /dev/null
   $INSTALL/bin/spike --isa=rv${xlen}gc amo-load-trigger-rv$xlen
+  # -l prints symbol names, also for RV32 addresses with bit 31 set
+  $INSTALL/bin/spike --isa=rv${xlen}gc -l amo-load-trigger-rv$xlen 2>&1 | grep ">>>>  _start"
 done
 for xlen in 32 64; do
   $INSTALL/bin/spike --isa=rv${xlen}gcp p-edge-cases-rv$xlen
