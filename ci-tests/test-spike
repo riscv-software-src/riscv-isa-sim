@@ -230,6 +230,78 @@ pwslai.b a0, a2, 8
 pwslai.h a0, a2, 16
 EXPECTED
 
+# Zvt: msettn, vtle8 and vtzero.
+printf 'DASM(%s)\n' 8805f557 1255f007 43e06157 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64gcv_zvtbase_zvt8t_zvt8e > "$RUN/disasm-zvt.out"
+diff -bu - "$RUN/disasm-zvt.out" <<'EXPECTED'
+msettn a0, a1
+vtle8 t0, (a1)
+vtzero mt1
+EXPECTED
+
+# Zvt strict gating: vtle8/16/32/64, vtfmm.tvv and vtfmm.alt.tvv.  Zvtbase alone
+# provides only the 32-bit load; Zvtfmm and Zvtbf16fmm each provide one vtfmm form.
+for ext in zvtbase zvtfmm zvtbf16fmm; do
+  printf 'DASM(%s)\n' 1255f007 3255f007 5255f007 7255f007 f2881077 f28810f7 | \
+    "$INSTALL/bin/spike-dasm" --strict --isa=rv64gcv_$ext
+done > "$RUN/disasm-zvt-gating.out"
+diff -bu - "$RUN/disasm-zvt-gating.out" <<'EXPECTED'
+unknown
+unknown
+vtle32 t0, (a1)
+unknown
+unknown
+unknown
+unknown
+unknown
+vtle32 t0, (a1)
+unknown
+vtfmm.tvv mt0, v8, v16
+unknown
+unknown
+vtle16 t0, (a1)
+vtle32 t0, (a1)
+unknown
+unknown
+vtfmm.alt.tvv mt0, v8, v16
+EXPECTED
+
+# Zvt operands: the msetmtypei fields, both moves and a tile other than mt0.
+printf 'DASM(%s)\n' 98c17057 8841f057 89c0f057 43f5e557 5e85e057 f2880477 f28804f7 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv32gcv_zvtbase_zvti8i32mm > "$RUN/disasm-zvt-operands.out"
+diff -bu - "$RUN/disasm-zvt-operands.out" <<'EXPECTED'
+msetmtypei e16alt, w2
+msetmtypei e8, w4
+msetmtypei e64, w1
+vtmv.v.t v10, a1
+vtmv.t.v a1, v8
+vtmmu.tvv mt4, v8, v16
+vtmms.tvv mt4, v8, v16
+EXPECTED
+
+# The vector loads/stores must not claim vtle8/vtse16 with an rs2 that looks like
+# their lumop or sumop.
+printf 'DASM(%s)\n' 1205f007 1285f007 1305f007 3205f027 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64gcv_zvt8e_zvt16e > "$RUN/disasm-zvt-rs2.out"
+diff -bu - "$RUN/disasm-zvt-rs2.out" <<'EXPECTED'
+vtle8 zero, (a1)
+vtle8 s0, (a1)
+vtle8 a6, (a1)
+vtse16 zero, (a1)
+EXPECTED
+
+# msetmtype and msetmtypei are only defined with rd = 0.
+printf 'DASM(%s)\n' 8455f057 8455f0d7 8455f857 88407057 884070d7 88407857 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64gcv_zvtbase > "$RUN/disasm-zvt-rd.out"
+diff -bu - "$RUN/disasm-zvt-rd.out" <<'EXPECTED'
+msetmtype a1, t0
+unknown
+unknown
+msetmtypei e8, w0
+unknown
+unknown
+EXPECTED
+
 # PLUI prints the signed 10-bit operand before it is shifted into each lane.
 printf 'DASM(%s)\n' f100251b 71ffa51b | \
   "$INSTALL/bin/spike-dasm" --strict --isa=rv32ip > "$RUN/plui-rv32.out"
