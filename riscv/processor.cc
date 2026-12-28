@@ -654,7 +654,8 @@ void processor_t::disasm(insn_t insn)
   if (last_pc != state.pc || last_bits != bits) {
     std::stringstream s;  // first put everything in a string, later send it to output
 
-    const char* sym = get_symbol(state.pc);
+    // On RV32 the pc is usually sign-extended, but ELF symbols are zero-extended
+    const char* sym = get_symbol(zext(state.pc, isa.get_max_xlen()));
     if (sym != nullptr)
     {
       s << "core " << std::dec << std::setfill(' ') << std::setw(3) << id
