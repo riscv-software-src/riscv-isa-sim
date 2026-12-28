@@ -1864,8 +1864,8 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
     add_insn(new disasm_insn_t("vlm.v",  match_vlm_v,     mask_vlm_v, v_ld_unit));
     add_insn(new disasm_insn_t("vsm.v",  match_vsm_v,     mask_vsm_v, v_st_unit));
 
-    // handle vector segment load/store
-    for (size_t elt = 0; elt <= 7; ++elt) {
+    // handle vector segment load/store.  EEW 128-1024 (mew=1) is reserved.
+    for (size_t elt = 0; elt <= 3; ++elt) {
       const custom_fmt_t template_insn[] = {
         {match_vle8_v,   mask_vle8_v,   "vl%se%d.v",   v_ld_unit},
         {match_vse8_v,   mask_vse8_v,   "vs%se%d.v",   v_st_unit},
@@ -1882,8 +1882,7 @@ void disassembler_t::add_instructions(const isa_parser_t* isa, bool strict)
         {match_vle8ff_v, mask_vle8ff_v, "vl%se%dff.v", v_ld_unit}
       };
 
-      reg_t elt_map[] = {0x00000000, 0x00005000, 0x00006000, 0x00007000,
-                         0x10000000, 0x10005000, 0x10006000, 0x10007000};
+      reg_t elt_map[] = {0x00000000, 0x00005000, 0x00006000, 0x00007000};
 
       for (unsigned nf = 0; nf <= 7; ++nf) {
         const auto seg_str = nf ? "seg" + std::to_string(nf + 1) : "";

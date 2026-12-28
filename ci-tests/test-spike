@@ -371,3 +371,14 @@ fcvt.d.s fa0, fa1, rtz
 unknown
 fcvt.d.s fa0, fa1, dyn
 EXPECTED
+
+# Vector loads and stores with EEW 128 to 1024 (mew=1) are reserved.
+printf 'DASM(%s)\n' 0205f007 1205f007 1285f007 1305f007 3205f027 | \
+  "$INSTALL/bin/spike-dasm" --strict --isa=rv64gcv > "$RUN/disasm-v-eew.out"
+diff -bu - "$RUN/disasm-v-eew.out" <<'EXPECTED'
+vle64.v v0, (a1)
+unknown
+unknown
+unknown
+unknown
+EXPECTED
