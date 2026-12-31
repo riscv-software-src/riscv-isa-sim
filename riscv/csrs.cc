@@ -1758,7 +1758,11 @@ bool dcsr_csr_t::unlogged_write(const reg_t val) noexcept {
   ebreakvs = proc->extension_enabled('H') ? get_field(val, CSR_DCSR_EBREAKVS) : false;
   ebreakvu = proc->extension_enabled('H') ? get_field(val, CSR_DCSR_EBREAKVU) : false;
   v = proc->extension_enabled('H') ? get_field(val, CSR_DCSR_V) : false;
-  mprven = get_field(val, CSR_DCSR_MPRVEN);
+  const bool new_mprven = get_field(val, CSR_DCSR_MPRVEN);
+  // In Debug Mode, mprven decides whether mstatus.MPRV takes effect
+  if (new_mprven != mprven)
+    proc->get_mmu()->flush_tlb();
+  mprven = new_mprven;
   pelp = proc->extension_enabled(EXT_ZICFILP) ?
          static_cast<elp_t>(get_field(val, DCSR_PELP)) : elp_t::NO_LP_EXPECTED;
   cetrig = proc->extension_enabled(EXT_SMDBLTRP) ? get_field(val, DCSR_CETRIG) : false;
