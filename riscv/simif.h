@@ -29,8 +29,13 @@ public:
   // Callback for processors to let the simulation know of a critical error.
   // The hart then executes nothing until reset, so a simulation loop that doesn't stop here never ends.
   virtual void proc_critical_error(unsigned /* id */) {}
-  virtual void sim_exit(int code) = 0;
-  virtual const std::vector<std::string>& get_target_args() = 0;
+  virtual void sim_exit(int code) {
+    exit(code);
+  }
+  virtual const std::vector<std::string>& get_target_args() {
+    static const std::vector<std::string> empty_vector;
+    return empty_vector;
+  }
 
   virtual const cfg_t &get_cfg() const = 0;
   virtual const std::map<size_t, processor_t*>& get_harts() const = 0;
