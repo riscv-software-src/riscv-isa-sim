@@ -612,7 +612,10 @@ void state_t::csr_init(processor_t* const proc, reg_t max_isa)
     auto vstopei = std::make_shared<vstopei_csr_t>(proc, CSR_VSTOPEI);
     auto nonvirtual_stopei = std::make_shared<nonvirtual_stopei_csr_t>(proc, CSR_STOPEI, proc->imsic->s);
     add_supervisor_csr(CSR_STOPEI, std::make_shared<virtualized_with_special_permission_csr_t>(proc, nonvirtual_stopei, vstopei));
-    auto hvien = std::make_shared<aia_csr_t>(proc, CSR_HVIEN, 0, 0);
+    const reg_t hvien_lcofi = proc->extension_enabled_const(EXT_SSAIA) &&
+                              proc->extension_enabled_const(EXT_SMCDELEG) &&
+                              proc->extension_enabled_const(EXT_SSCOFPMF) ? MIP_LCOFIP : 0;
+    auto hvien = std::make_shared<aia_csr_t>(proc, CSR_HVIEN, hvien_lcofi, 0);
     auto hviprio1 = std::make_shared<aia_csr_t>(proc, CSR_HVIPRIO1, 0, 0);
     auto hviprio2 = std::make_shared<aia_csr_t>(proc, CSR_HVIPRIO2, 0, 0);
     if (xlen == 32) {
