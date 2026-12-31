@@ -179,6 +179,70 @@ Adding an instruction to the simulator requires two steps:
 
   4.  Rebuild the simulator.
 
+Simulating an MMIO Device
+-------------------------
+
+A plugin can add a memory-mapped device without rebuilding Spike.  This example
+maps one 64-bit register at physical address `0x40000000` on the default
+platform.  Save the following as `scratch.cc`:
+
+```cpp
+#include <riscv/abstract_device.h>
+#include <cstring>
+
+class scratch_t : public abstract_device_t {
+  uint8_t value[8] = {0x2a};
+
+ public:
+  reg_t size() override { return sizeof(value); }
+
+  bool load(reg_t offset, size_t len, uint8_t* bytes) override {
+    if (offset != 0 || len != size()) return false;
+    std::memcpy(bytes, value, len);
+    return true;
+  }
+
+  bool store(reg_t offset, size_t len, const uint8_t* bytes) override {
+    if (offset != 0 || len != size()) return false;
+    std::memcpy(value, bytes, len);
+    return true;
+  }
+};
+
+static scratch_t* make_scratch(const void*, const sim_t*, reg_t* base,
+                               const std::vector<std::string>&) {
+  *base = 0x40000000;
+  return new scratch_t;
+}
+
+static std::string scratch_dts(const sim_t*, const std::vector<std::string>&) {
+  return "";
+}
+
+REGISTER_DEVICE(scratch, make_scratch, scratch_dts)
+```
+
+`REGISTER_DEVICE` associates the name `scratch` with the class `scratch_t`.
+The factory must set `*base` to a free address.  Spike passes device-relative
+offsets to `load` and `store`, which return false for unsupported accesses.
+The example uses a fixed address and needs no device tree node.
+
+Build the plugin with the host compiler and headers from the same Spike
+installation.  On macOS, replace `-shared` with `-bundle -undefined dynamic_lookup`.
+
+    $ c++ -std=c++20 -fPIC -shared -I"$RISCV/include" -o scratch.so scratch.cc
+
+Load the plugin **before** selecting the device.  Keep device tree processing
+enabled (omit `--disable-dtb`).  To check the initial value without a guest
+program, read the register in the debugger on little-endian RV64:
+
+    $ spike -d --extlib=./scratch.so --device=scratch none
+    : mem 40000000
+    0x000000000000002a
+    : quit
+
+With `none`, a warning about missing `tohost` and `fromhost` symbols is expected.
+
 Interactive Debug Mode
 ---------------------------
 
