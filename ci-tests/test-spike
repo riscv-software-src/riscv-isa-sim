@@ -104,6 +104,7 @@ g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-debug-module.cc -lrisc
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-resethaltreq-priority.cc -lriscv -o test-resethaltreq-priority
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-dret-pelp.cc -lriscv -o test-dret-pelp
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-large-vlen.cc -lriscv -o test-large-vlen
+g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/test-hvien-hvip-lcofi.cc -lriscv -o test-hvien-hvip-lcofi
 
 # check that all installed headers are functional
 g++ -std=c++2a -I$INSTALL/include -L$INSTALL/lib $CI/testlib.cc -lriscv -o /dev/null -include $BUILD/spike/install-hdrs-list.h
@@ -150,6 +151,7 @@ LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-debug-module | grep "Exec
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-resethaltreq-priority | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-dret-pelp | grep "Executed successfully"
 LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-large-vlen | grep "Executed successfully"
+LD_LIBRARY_PATH="$INSTALL/lib:$LD_LIBRARY_PATH" ./test-hvien-hvip-lcofi | grep "Executed successfully"
 
 echo "DTB discovery tests"
 g++ -std=c++2a -I$INSTALL/include -I$CI/dtb-discovery/devices-sample -L$INSTALL/lib  $CI/dtb-discovery/test-dtb-discovery.cc $CI/dtb-discovery/devices-sample/led-device.cc -lriscv -o test-dtb-discovery
