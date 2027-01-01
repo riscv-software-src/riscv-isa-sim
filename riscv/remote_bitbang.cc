@@ -1,6 +1,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <fcntl.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <cstdlib>
 #include <cstring>
@@ -97,6 +98,8 @@ void remote_bitbang_t::accept()
     }
   } else {
     fcntl(client_fd, F_SETFL, O_NONBLOCK);
+    int nodelay = 1;
+    setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(int));
 #ifdef SO_NOSIGPIPE
     int nosigpipe = 1;
     setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, sizeof(int));
